@@ -71,7 +71,7 @@ function widen(rect: Rect): Rect {
 }
 
 export const zones = {
-  sdc: fromPlan('SDC 514', 62, 245, 515, 685),
+  sdc: fromPlan('LEC 514', 62, 245, 515, 685),
   vestiaires: fromPlan('Vestiaires', 225, 245, 625, 685),
   unit58b: fromPlan('58B', 270, 340, 505, 600),
   colonne: fromPlan('Colonne utilités', 368, 400, 515, 640),
@@ -192,7 +192,7 @@ function sign(title: string, sub: string, px: number, py: number, yaw: number, w
 }
 
 export const signs: SignDef[] = [
-  sign('SDC 514', 'L.C.C. 514', 153, 700, 0, 14, 3.2, 6.2),
+  sign('LEC', 'Salle de contrôle', 222, 706, 0, 9, 2.4, 5.2),
   sign('Chaufferie 2', 'Utilités', 447, 655, 0, 12, 2.8, 7.4),
   sign('Fosse 6000', 'Rétention', 412, 400, 0, 13, 2.8, 3.4),
   sign('Unité mixte 53', 'Mélangeurs et réacteurs', 700, 668, 0, 16, 3.2, 5.2),
@@ -209,7 +209,7 @@ export const signs: SignDef[] = [
 export const spawn = {
   x: planX(542),
   y: 0,
-  z: planZ(712),
+  z: 66.4,
   yaw: Math.PI,
 };
 

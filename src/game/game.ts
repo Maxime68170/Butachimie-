@@ -24,7 +24,7 @@ import { mobile, params } from './params';
 import type { Net } from './net';
 import { createPlayer } from './player';
 import { createRemotes } from './remotes';
-import { insideControl, ROOM } from './controlroom';
+import { insideControl } from './controlroom';
 import { insideLab, LAB } from './lab';
 import { bounds, pads, roads, spawn as mapSpawn, zones } from './layout';
 import { buildWorld } from './plant';
@@ -635,7 +635,7 @@ export class Game {
     } else {
       this.menuKey.intensity = 0;
       const inside = insideControl(px, pz, 0.4) || insideLab(px, pz, 0.4);
-      const dist = this.shotDist > 0 ? this.shotDist : inside ? 2.7 : 6.6;
+      const dist = this.shotDist > 0 ? this.shotDist : inside ? 3.9 : 6.6;
       if (this.shotPitch !== null) this.camPitch = this.shotPitch;
       const cp = Math.cos(this.camPitch);
       this.desired.set(
@@ -794,11 +794,7 @@ export class Game {
       return;
     }
     const defs = this.world.checkpoints.defs;
-    const bounds = insideControl(this.player.x, this.player.z)
-      ? ROOM
-      : insideLab(this.player.x, this.player.z)
-        ? LAB
-        : null;
+    const bounds = insideLab(this.player.x, this.player.z) ? LAB : null;
     const ranked = defs
       .map((def, index) => ({ def, index, d: Math.hypot(def.x - this.player.x, def.z - this.player.z) }))
       .filter((item) => !this.world.checkpoints.collected[item.index])

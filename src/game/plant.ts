@@ -12,6 +12,8 @@ import {
 import { Batcher } from './batcher';
 import { createCheckpoints, type CheckDef, type CheckpointSystem } from './checkpoints';
 import { createCollision, type Collision } from './collision';
+import { createControlRoom } from './controlroom';
+import { createEntrance } from './entrance';
 import { addColumn, addFlash, addMixer, addReactor, Kit } from './equipment';
 import { createFx } from './fx';
 import {
@@ -77,8 +79,10 @@ export function buildWorld(): World {
   centerline(batch, roads[0]);
   centerline(batch, roads[2]);
 
-  hall(batch, col, zones.sdc, 8.2, 's');
-  stripe(batch, zones.sdc, 8.2);
+  const sdc = createControlRoom(batch, col);
+  group.add(sdc.object);
+  const entrance = createEntrance(batch, col);
+  group.add(entrance.object);
   hall(batch, col, zones.vestiaires, 3.6, 'e');
   hall(batch, col, zones.unit58b, 6.4, 's');
   hall(batch, col, zones.chaufferie, 11, 's');
@@ -160,10 +164,15 @@ export function buildWorld(): World {
       wall: { x: (zones.distillation.minX + zones.distillation.maxX) / 2, y: 0, z: zones.distillation.maxZ - 4, yaw: Math.PI },
     },
     update(dt, night) {
+      sdc.update(dt);
+      entrance.update(dt);
       checkpoints.update(dt);
       fx.update(dt, night);
     },
-    simulate() {},
+    simulate(_dt, px, pz) {
+      sdc.simulate(px, pz);
+      entrance.simulate(px, pz);
+    },
   };
 }
 
@@ -241,10 +250,6 @@ function wall(
     place(x0, Math.min(x1, g0), z0, z1);
     place(Math.max(x0, g1), x1, z0, z1);
   }
-}
-
-function stripe(batch: Batcher, rect: Rect, height: number): void {
-  batch.box(mats.navy, (rect.minX + rect.maxX) / 2, height * 0.62, rect.maxZ + 0.08, (rect.maxX - rect.minX) * 0.72, 1.1, 0.12, 'none');
 }
 
 function tank(
