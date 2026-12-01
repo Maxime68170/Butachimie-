@@ -13,6 +13,7 @@ import {
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCharacter } from './character';
 import type { Collision } from './collision';
+import { dressFacade } from './facade';
 
 export const LAB = { minX: -22.6, maxX: -8.05, minZ: 71.9, maxZ: 86.1, doorZ0: 76.6, doorZ1: 80.0 };
 
@@ -114,6 +115,7 @@ export function createLab(col: Collision): Lab {
   sign.position.set(maxX + 0.2, 2.7, (doorZ0 + doorZ1) / 2);
   sign.rotation.y = Math.PI / 2;
   object.add(sign);
+  dressFacade({ object, minX, maxX, minZ, maxZ, doorZ0, doorZ1, door: 'east', roofY: 3.36 });
 
   const benchZ = [74.0, 78.4, 82.6];
   for (const z of benchZ) {
@@ -170,7 +172,7 @@ export function createLab(col: Collision): Lab {
   });
 
   for (const [x, z] of [[-16, 78], [-13, 80], [-18, 76]] as const) {
-    const lamp = new PointLight(new Color(0xf7fbff), 4.4, 10, 2);
+    const lamp = new PointLight(new Color(0xf7fbff), 1.6, 9, 2);
     lamp.position.set(x, 2.55, z);
     object.add(lamp);
     const glow = new Mesh(new PlaneGeometry(1.8, 0.16), new MeshBasicMaterial({ color: 0xf4fbff }));

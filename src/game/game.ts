@@ -59,6 +59,8 @@ export type DebugAPI = {
   jump: () => void;
   place: (x: number, y: number, z: number, yaw?: number) => void;
   setLook: (yaw: number) => void;
+  frame: (pitch: number, look: number, dist: number) => void;
+  setMenuYaw: (yaw: number) => void;
   dismiss: () => void;
   setMission: (seconds: number) => void;
   closeValves: (n: number) => void;
@@ -81,6 +83,8 @@ export class Game {
   private lookHold = 0;
   private camPitch = 0.42;
   private readonly restPitch = 0.42;
+  private shotPitch: number | null = null;
+  private shotDist = 0;
   private readonly camPos = new Vector3();
   private readonly look = new Vector3();
   private readonly desired = new Vector3();
@@ -93,7 +97,9 @@ export class Game {
   private drops = 0;
   private last = performance.now();
   private cinematic = 0;
-  private menuYaw = 0.4;
+  private menuYaw = 0.35;
+  private menuSpin = 0.35;
+  private shotSnap = false;
   private briefing = false;
   private missionTime = 300;
   private missionOver = false;
@@ -190,6 +196,8 @@ export class Game {
         place: (x, y, z, yaw) => {
           this.player.place(x, y, z, yaw);
           this.lookYaw = 0;
+          this.shotPitch = null;
+          this.shotDist = 0;
           this.followYaw = this.player.yaw + Math.PI;
           this.camYaw = this.followYaw;
           this.syncBody();
@@ -198,6 +206,19 @@ export class Game {
           this.lookYaw = yaw;
           this.lookHold = 60;
           this.camYaw = this.followYaw + this.lookYaw;
+        },
+        frame: (pitch: number, look: number, dist: number) => {
+          this.camPitch = pitch;
+          this.shotPitch = pitch;
+          this.shotDist = dist;
+          this.lookYaw = look;
+          this.lookHold = 60;
+          this.camYaw = this.followYaw + this.lookYaw;
+          this.shotSnap = true;
+        },
+        setMenuYaw: (yaw: number) => {
+          this.menuYaw = yaw;
+          this.menuSpin = 0;
         },
       };
       Object.defineProperties(api, {
@@ -338,7 +359,7 @@ export class Game {
   }
 
   private presentMenu(dt: number): void {
-    this.menuYaw += dt * 0.35;
+    this.menuYaw += dt * this.menuSpin;
     this.podium.visible = true;
     this.character.root.position.set(1.55, 0, 112);
     this.character.setYaw(this.menuYaw);
@@ -490,7 +511,8 @@ export class Game {
     } else {
       this.menuKey.intensity = 0;
       const inside = insideControl(px, pz, 0.4) || insideLab(px, pz, 0.4);
-      const dist = inside ? 2.7 : 6.6;
+      const dist = this.shotDist > 0 ? this.shotDist : inside ? 2.7 : 6.6;
+      if (this.shotPitch !== null) this.camPitch = this.shotPitch;
       const cp = Math.cos(this.camPitch);
       this.desired.set(
         px + Math.sin(this.camYaw) * cp * dist,
@@ -501,8 +523,9 @@ export class Game {
       this.resolveCamera(this.look, this.desired);
     }
     const k = 1 - Math.exp(-5 * dt);
-    if (this.camPos.lengthSq() === 0) this.camPos.copy(this.desired);
-    this.camPos.lerp(this.desired, k);
+    if (this.camPos.lengthSq() === 0 || this.shotSnap) this.camPos.copy(this.desired);
+    else this.camPos.lerp(this.desired, k);
+    this.shotSnap = false;
     this.camera.position.copy(this.camPos);
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt);

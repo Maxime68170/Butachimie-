@@ -252,31 +252,44 @@ function dress(root: Object3D): void {
   const chest = gear(findBone(root, 'Spine2'));
   const hips = gear(findBone(root, 'Hips'));
   if (head) {
-    add(head, new SphereGeometry(0.13, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), mats.white, 0, 0.18, 0.02);
-    add(head, new CylinderGeometry(0.16, 0.14, 0.02, 22), mats.white, 0, 0.14, 0.03);
-    add(head, new RoundedBoxGeometry(0.09, 0.016, 0.06, 1, 0.004), mats.white, 0, 0.13, 0.14, -0.35);
-    add(head, new TorusGeometry(0.118, 0.008, 6, 16, Math.PI), mats.black, 0, 0.1, 0);
+    add(head, new SphereGeometry(0.118, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), mats.white, 0, 0.145, -0.015);
+    add(head, new CylinderGeometry(0.132, 0.118, 0.018, 22), mats.white, 0, 0.1, 0.01);
+    add(head, new RoundedBoxGeometry(0.11, 0.012, 0.08, 1, 0.003), mats.white, 0, 0.098, 0.09, -0.35);
     const cup = new CylinderGeometry(0.048, 0.05, 0.04, 12);
-    add(head, cup, mats.orange, 0.13, 0.04, 0, 0, 0, Math.PI / 2);
-    add(head, cup, mats.orange, -0.13, 0.04, 0, 0, 0, Math.PI / 2);
-    add(head, new CylinderGeometry(0.032, 0.032, 0.012, 10), mats.black, 0.148, 0.04, 0, 0, 0, Math.PI / 2);
-    add(head, new CylinderGeometry(0.032, 0.032, 0.012, 10), mats.black, -0.148, 0.04, 0, 0, 0, Math.PI / 2);
-    add(head, new RoundedBoxGeometry(0.18, 0.2, 0.012, 1, 0.004), mats.orange, 0, 0.02, -0.08);
+    add(head, cup, mats.orange, 0.108, 0.045, 0.02, 0, 0, Math.PI / 2);
+    add(head, cup, mats.orange, -0.108, 0.045, 0.02, 0, 0, Math.PI / 2);
+    add(head, new CylinderGeometry(0.032, 0.032, 0.012, 10), mats.black, 0.128, 0.045, 0.02, 0, 0, Math.PI / 2);
+    add(head, new CylinderGeometry(0.032, 0.032, 0.012, 10), mats.black, -0.128, 0.045, 0.02, 0, 0, Math.PI / 2);
+    add(head, new RoundedBoxGeometry(0.15, 0.16, 0.018, 1, 0.004), mats.orange, 0, -0.01, -0.145);
+    const eyeWhite = new MeshStandardMaterial({ color: 0xf7f4ef, roughness: 0.35 });
+    const iris = new MeshStandardMaterial({ color: 0x3d4f38, roughness: 0.3 });
+    const pupil = new MeshStandardMaterial({ color: 0x100c0a, roughness: 0.2 });
+    const brow = new MeshStandardMaterial({ color: 0x2a211c, roughness: 0.8 });
+    for (const x of [-0.032, 0.032]) {
+      add(head, new SphereGeometry(0.018, 14, 12), eyeWhite, x, 0.068, 0.162);
+      add(head, new SphereGeometry(0.009, 12, 10), iris, x, 0.068, 0.174);
+      add(head, new SphereGeometry(0.0045, 8, 6), pupil, x, 0.068, 0.181);
+      add(head, new RoundedBoxGeometry(0.034, 0.008, 0.01, 1, 0.002), brow, x, 0.092, 0.155, 0, 0, x > 0 ? -0.25 : 0.25);
+    }
+    add(head, new SphereGeometry(0.02, 12, 10), skinMat, 0, 0.05, 0.162).scale.set(0.65, 0.85, 1.15);
+    add(head, new RoundedBoxGeometry(0.04, 0.007, 0.01, 1, 0.002), new MeshStandardMaterial({ color: 0xc4837a, roughness: 0.48 }), 0, 0.034, 0.172);
+    add(head, new RoundedBoxGeometry(0.036, 0.006, 0.01, 1, 0.002), new MeshStandardMaterial({ color: 0xa86862, roughness: 0.5 }), 0, 0.024, 0.17);
+    add(head, new SphereGeometry(0.042, 14, 12), mats.beard, 0, -0.028, 0.105).scale.set(1.35, 0.45, 0.5);
     const glass = new MeshStandardMaterial({
       color: 0xd5e8f2,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.32,
       roughness: 0.04,
-      metalness: 0.04,
+      metalness: 0.05,
       depthWrite: false,
     });
-    for (const x of [-0.032, 0.032]) {
-      const lens = add(head, new RoundedBoxGeometry(0.048, 0.03, 0.006, 2, 0.003), glass, x, 0.02, 0.09);
+    for (const x of [-0.034, 0.034]) {
+      const lens = add(head, new RoundedBoxGeometry(0.052, 0.034, 0.006, 2, 0.003), glass, x, 0.066, 0.186);
       lens.castShadow = false;
-      add(head, new RoundedBoxGeometry(0.052, 0.005, 0.007, 1, 0.002), mats.black, x, 0.038, 0.088);
-      add(head, new RoundedBoxGeometry(0.052, 0.005, 0.007, 1, 0.002), mats.black, x, 0.004, 0.088);
+      add(head, new RoundedBoxGeometry(0.058, 0.006, 0.008, 1, 0.002), mats.black, x, 0.086, 0.178);
+      add(head, new RoundedBoxGeometry(0.058, 0.006, 0.008, 1, 0.002), mats.black, x, 0.046, 0.178);
     }
-    add(head, new RoundedBoxGeometry(0.02, 0.006, 0.007, 1, 0.002), mats.black, 0, 0.02, 0.09);
+    add(head, new RoundedBoxGeometry(0.02, 0.006, 0.008, 1, 0.002), mats.black, 0, 0.066, 0.188);
   }
   for (const side of ['LeftEye', 'RightEye']) {
     const eye = gear(findBone(root, side));
@@ -285,12 +298,30 @@ function dress(root: Object3D): void {
     add(eye, new SphereGeometry(0.006, 8, 6), new MeshStandardMaterial({ color: 0x1a140f, roughness: 0.4 }), 0, 0, 0.018);
   }
   if (chest) {
-    const plate = add(chest, new RoundedBoxGeometry(0.12, 0.04, 0.006, 1, 0.002), logoPlate(), 0, 0.08, 0.12);
+    const plate = add(chest, new RoundedBoxGeometry(0.13, 0.042, 0.006, 1, 0.002), logoPlate(), 0, 0.08, 0.125);
     plate.castShadow = false;
+    add(chest, new RoundedBoxGeometry(0.014, 0.32, 0.012, 1, 0.002), mats.black, 0, -0.02, 0.118);
+    add(chest, new RoundedBoxGeometry(0.1, 0.075, 0.016, 1, 0.003), navy, -0.09, -0.08, 0.122);
+    add(chest, new RoundedBoxGeometry(0.1, 0.075, 0.016, 1, 0.003), navy, 0.09, -0.08, 0.122);
+    add(chest, new RoundedBoxGeometry(0.012, 0.34, 0.01, 1, 0.002), navy, -0.14, 0.02, 0.1);
+    add(chest, new RoundedBoxGeometry(0.012, 0.34, 0.01, 1, 0.002), navy, 0.14, 0.02, 0.1);
+    add(chest, new CylinderGeometry(0.09, 0.09, 0.04, 14), band, 0, 0.18, 0.04);
+  }
+  for (const side of ['LeftArm', 'RightArm']) {
+    const arm = gear(findBone(root, side));
+    if (!arm) continue;
+    const sign = side.startsWith('Left') ? 1 : -1;
+    add(arm, new CylinderGeometry(0.06, 0.06, 0.05, 14), band, sign * 0.14, 0, 0, 0, 0, Math.PI / 2);
+  }
+  for (const side of ['LeftUpLeg', 'RightUpLeg']) {
+    const leg = gear(findBone(root, side));
+    if (!leg) continue;
+    add(leg, new CylinderGeometry(0.085, 0.085, 0.05, 14), band, 0, -0.2, 0);
   }
   if (hips) {
-    add(hips, new RoundedBoxGeometry(0.32, 0.04, 0.2, 2, 0.008), mats.belt, 0, 0.02, 0.02);
-    add(hips, new RoundedBoxGeometry(0.05, 0.035, 0.014, 1, 0.003), mats.buckle, 0, 0.02, 0.12);
+    add(hips, new RoundedBoxGeometry(0.34, 0.045, 0.22, 2, 0.008), mats.belt, 0, 0.04, 0.02);
+    add(hips, new RoundedBoxGeometry(0.055, 0.038, 0.012, 1, 0.003), mats.buckle, 0, 0.04, 0.13);
+    add(hips, new CylinderGeometry(0.16, 0.16, 0.04, 16), band, 0, -0.08, 0);
   }
 }
 

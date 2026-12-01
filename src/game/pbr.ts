@@ -52,7 +52,7 @@ export async function loadSurfaces(): Promise<void> {
   mats.terrain.color.setHex(0xffffff);
   prep(mats.steel, galv, 0.55, 0.82, 0.85, 0xd5dde4);
   prep(mats.steelDark, galv, 0.4, 0.55, 0.45, 0x6a737c, false);
-  prep(mats.tank, paint, 0.35, 0.35, 0.55, 0xe7e2d6, false);
+  prep(mats.tank, paint, 0.35, 0.28, 0.4, 0xe8dcc8, false);
   prep(mats.tankBlue, paint, 0.32, 0.42, 0.6, 0x12307a, false);
   prep(mats.whitePaint, paint, 0.4, 0.28, 0.4, 0xf3f5f7, false);
   prep(mats.navy, paint, 0.3, 0.2, 0.35, 0x001489, false);

@@ -31,12 +31,6 @@ const blue = new MeshStandardMaterial({
   metalness: 0.58,
   envMapIntensity: 0.55,
 });
-const stain = new MeshStandardMaterial({
-  color: 0x8a5a3a,
-  roughness: 0.84,
-  metalness: 0.18,
-  envMapIntensity: 0.25,
-});
 const lampHead = new MeshStandardMaterial({
   color: 0xfff1d6,
   emissive: 0xffe2b0,
@@ -47,18 +41,15 @@ const lampHead = new MeshStandardMaterial({
 cream.userData.uvScale = 0.28;
 silver.userData.uvScale = 0.7;
 blue.userData.uvScale = 0.45;
-stain.userData.uvScale = 0.4;
 
 function shareMaps(): void {
-  if (mats.rust.map) cream.map = mats.rust.map;
-  if (mats.rust.normalMap) cream.normalMap = mats.rust.normalMap;
-  if (mats.rust.roughnessMap) cream.roughnessMap = mats.rust.roughnessMap;
+  if (mats.steel.normalMap) cream.normalMap = mats.steel.normalMap;
+  if (mats.steel.roughnessMap) cream.roughnessMap = mats.steel.roughnessMap;
   if (mats.steel.map) silver.map = mats.steel.map;
   if (mats.steel.normalMap) silver.normalMap = mats.steel.normalMap;
   if (mats.steel.roughnessMap) silver.roughnessMap = mats.steel.roughnessMap;
   if (mats.tank.normalMap) blue.normalMap = mats.tank.normalMap;
   if (mats.tank.roughnessMap) blue.roughnessMap = mats.tank.roughnessMap;
-  if (mats.rust.map) stain.map = mats.rust.map;
 }
 
 export function buildProcess(batch: Batcher, col: Collision): Group {
@@ -96,7 +87,7 @@ export function buildProcess(batch: Batcher, col: Collision): Group {
     batch.cyl(cream, x, h / 2, z, r, h, rich ? 18 : 12, 'both');
     m.compose(new Vector3(x, h, z), new Quaternion(), new Vector3(r, r * 0.72, r));
     batch.add(dome, cream, m, 'both');
-    batch.cyl(stain, x, h * 0.22, z, r + 0.04, 0.35, 12, 'none');
+    batch.cyl(mats.steelDark, x, h * 0.22, z, r + 0.03, 0.12, 12, 'none');
     batch.cyl(mats.lineYellow, x, 1.15, z, r + 0.05, 0.18, 12, 'none');
     if (mid) {
       batch.cyl(silver, x, h * 0.55, z, 0.22, r * 1.6, 8, 'none', 'x');
@@ -117,6 +108,9 @@ export function buildProcess(batch: Batcher, col: Collision): Group {
   pipeRun(batch, 26, 98, -33.2, 2.15, 0.38, step);
   pipeRun(batch, 26, 98, -36.4, 3.35, 0.42, step);
   if (mid) pipeRun(batch, 32, 90, -46, 6.2, 0.28, step * 1.4);
+  pipeRun(batch, 30, 92, -42, 5.1, 0.22, step * 1.2);
+  frame(batch, 36, -50, 5, 8, rich);
+  stairs(batch, col, 70, -24, 5);
 
   frame(batch, 52, -48, 8, 7, rich);
   frame(batch, 78, -46, 6, 9, rich);
