@@ -16,6 +16,10 @@ import type { Collision } from './collision';
 
 export const ROOM = { minX: 8.05, maxX: 22.6, minZ: 71.9, maxZ: 86.1, doorZ0: 76.6, doorZ1: 80.0 };
 
+export function insideControl(x: number, z: number, pad = 0): boolean {
+  return x > ROOM.minX + pad && x < ROOM.maxX - pad && z > ROOM.minZ + pad && z < ROOM.maxZ - pad;
+}
+
 function tex(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = w;

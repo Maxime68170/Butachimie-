@@ -14,10 +14,12 @@ import type { Hud } from './hud';
 import { createInput, type FrameInput } from './input';
 import { mobile, params } from './params';
 import { createPlayer } from './player';
-import { ROOM } from './controlroom';
+import { insideControl, ROOM } from './controlroom';
+import { insideLab, LAB } from './lab';
 import { buildWorld } from './plant';
 import { clearSave, loadSave, writeSave } from './save';
 import { aimFill, createAtmosphere } from './sky';
+import { createGraphics, type Tier } from './graphics';
 
 const ZERO_INPUT: FrameInput = {
   moveX: 0, moveY: 0, mag: 0, run: false, jump: false, lookX: 0, lookY: 0, lookHeld: false,
@@ -73,6 +75,7 @@ export class Game {
   private last = performance.now();
   private cinematic = 0;
   private collectedIds: string[];
+  private graphics!: ReturnType<typeof createGraphics>;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -84,7 +87,7 @@ export class Game {
       antialias: !mobile,
       alpha: false,
       powerPreference: 'high-performance',
-      stencil: false,
+      stencil: true,
       preserveDrawingBuffer: Boolean(params.shot),
       failIfMajorPerformanceCaveat: false,
     });
@@ -99,8 +102,10 @@ export class Game {
     this.scene.add(this.world.group);
     this.scene.add(this.character.root);
     this.atmosphere = createAtmosphere(this.scene);
-    if (mobile) this.atmosphere.sun.shadow.mapSize.set(1024, 1024);
-    else this.atmosphere.sun.shadow.mapSize.set(2048, 2048);
+    this.graphics = createGraphics(this.renderer, this.scene, this.camera);
+    this.applyTierScale(this.graphics.tier);
+    this.bindGfx();
+    this.resize();
     if (params.reset) clearSave();
     this.collectedIds = loadSave();
     this.world.checkpoints.defs.forEach((def, index) => {
@@ -202,6 +207,31 @@ export class Game {
     return this.world.checkpoints.collected.filter(Boolean).length;
   }
 
+  private applyTierScale(tier: Tier): void {
+    const dpr = window.devicePixelRatio || 1;
+    this.pr = tier === 'ultra' ? Math.min(dpr, 1.5) : tier === 'moyen' ? Math.min(dpr, 1.25) : Math.min(dpr, mobile ? 1 : 1.15);
+  }
+
+  private bindGfx(): void {
+    const root = document.getElementById('gfx');
+    const paint = (tier: Tier) => {
+      root?.querySelectorAll('button').forEach((button) => {
+        button.setAttribute('aria-pressed', button.dataset.tier === tier ? 'true' : 'false');
+      });
+    };
+    paint(this.graphics.tier);
+    root?.addEventListener('click', (event) => {
+      const button = (event.target as HTMLElement).closest('button');
+      const tier = button?.dataset.tier;
+      if (tier !== 'bas' && tier !== 'moyen' && tier !== 'ultra') return;
+      this.graphics.setTier(tier);
+      this.applyTierScale(tier);
+      localStorage.setItem('butachimie-gfx', tier);
+      paint(tier);
+      this.resize();
+    });
+  }
+
   private resize(): void {
     const w = window.visualViewport?.width ?? window.innerWidth;
     const h = window.visualViewport?.height ?? window.innerHeight;
@@ -209,6 +239,7 @@ export class Game {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(this.pr);
     this.renderer.setSize(w, h, false);
+    this.graphics?.resize(this.renderer.domElement.width, this.renderer.domElement.height);
   }
 
   private syncBody(): void {
@@ -237,10 +268,13 @@ export class Game {
           this.lookYaw = dampAngle(this.lookYaw, 0, 5, dt);
           this.camPitch = damp(this.camPitch, this.restPitch, 2.4, dt);
         }
+        this.world.simulate(dt, this.player.x, this.player.z);
         this.player.step(dt, input, this.world.collision, this.camYaw);
         this.followYaw = dampAngle(this.followYaw, this.player.yaw + Math.PI, 7, dt);
         this.camYaw = this.followYaw + this.lookYaw;
         this.collect();
+      } else {
+        this.world.simulate(dt, 0, 30);
       }
       this.syncBody();
       this.character.update({
@@ -256,13 +290,14 @@ export class Game {
       this.atmosphere.update(this.hours, focus, dt);
       aimFill(this.atmosphere.fill, this.camera.position, focus);
       this.world.update(dt, this.atmosphere.night);
+      this.graphics.syncShadows(this.atmosphere.sun, focus.y);
       if (this.playing) {
         this.hud.setClock(formatHour(this.hours));
         this.drawMap();
         this.drawMarkers();
         this.adapt(dt);
       }
-      this.renderer.render(this.scene, this.camera);
+      this.graphics.render();
       const frames = this.renderer.info.render;
       this.fpsFrames += 1;
       this.fpsWindow += dt;
@@ -277,7 +312,7 @@ export class Game {
   }
 
   private adapt(dt: number): void {
-    if (params.shot || this.playTime < 8 || this.drops >= 2) return;
+    if (params.shot || params.gfx || this.playTime < 8 || this.drops >= 2) return;
     if (this.fps > 0 && this.fps < 50 && this.pr > 0.8) {
       this.pr = Math.max(0.75, this.pr * 0.85);
       this.drops += 1;
@@ -309,7 +344,7 @@ export class Game {
       this.desired.set(Math.sin(ang) * 78, 32 + Math.sin(this.cinematic * 0.2) * 4, Math.cos(ang) * 48);
       this.look.set(0, 6, -8);
     } else {
-      const inside = px > ROOM.minX + 0.4 && px < ROOM.maxX - 0.4 && pz > ROOM.minZ + 0.4 && pz < ROOM.maxZ - 0.4;
+      const inside = insideControl(px, pz, 0.4) || insideLab(px, pz, 0.4);
       const dist = inside ? 2.7 : 6.6;
       const cp = Math.cos(this.camPitch);
       this.desired.set(
@@ -392,17 +427,17 @@ export class Game {
   private drawMarkers(): void {
     const host = this.hud.markers;
     const defs = this.world.checkpoints.defs;
-    const indoors =
-      this.player.x > ROOM.minX &&
-      this.player.x < ROOM.maxX &&
-      this.player.z > ROOM.minZ &&
-      this.player.z < ROOM.maxZ;
+    const bounds = insideControl(this.player.x, this.player.z)
+      ? ROOM
+      : insideLab(this.player.x, this.player.z)
+        ? LAB
+        : null;
     const ranked = defs
       .map((def, index) => ({ def, index, d: Math.hypot(def.x - this.player.x, def.z - this.player.z) }))
       .filter((item) => !this.world.checkpoints.collected[item.index])
       .filter((item) => {
-        if (!indoors) return true;
-        return item.def.x > ROOM.minX && item.def.x < ROOM.maxX && item.def.z > ROOM.minZ && item.def.z < ROOM.maxZ;
+        if (!bounds) return true;
+        return item.def.x > bounds.minX && item.def.x < bounds.maxX && item.def.z > bounds.minZ && item.def.z < bounds.maxZ;
       })
       .sort((a, b) => a.d - b.d)
       .slice(0, 3);

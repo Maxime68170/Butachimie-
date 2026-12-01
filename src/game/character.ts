@@ -28,6 +28,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mats } from './materials';
+import { createRiggedWorker, workerReady } from './worker';
 
 export type AnimState = {
   dt: number;
@@ -128,11 +129,13 @@ export type PersonStyle = {
   gear?: boolean;
   vest?: MeshStandardMaterial;
   scale?: number;
-  pose?: 'idle' | 'cheer' | 'sit';
+  pose?: 'idle' | 'cheer' | 'sit' | 'pipette' | 'tube' | 'write';
+  glasses?: boolean;
   simple?: boolean;
 };
 
 export function createCharacter(style: PersonStyle = {}): Character {
+  if (!style.simple && style.gear !== false && workerReady()) return createRiggedWorker();
   const cloth = style.cloth ?? mats.royal;
   const skin = style.skin ?? mats.skin;
   const hair = style.hair ?? mats.beard;
@@ -192,6 +195,21 @@ export function createCharacter(style: PersonStyle = {}): Character {
     add(loR, shin, cloth, 0, -0.18, 0);
     add(footL, new RoundedBoxGeometry(0.1, 0.08, 0.18, 1, 0.02), shoes, 0, 0.02, 0.05);
     add(footR, new RoundedBoxGeometry(0.1, 0.08, 0.18, 1, 0.02), shoes, 0, 0.02, 0.05);
+    if (style.glasses) {
+      const glass = new MeshStandardMaterial({
+        color: 0xc5dde8,
+        transparent: true,
+        opacity: 0.35,
+        roughness: 0.05,
+        depthWrite: false,
+      });
+      for (const x of [-0.032, 0.032]) {
+        add(head, new RoundedBoxGeometry(0.044, 0.026, 0.006, 1, 0.002), glass, x, 0.028, 0.1).castShadow = false;
+        add(head, new RoundedBoxGeometry(0.048, 0.005, 0.006, 1, 0.002), mats.black, x, 0.044, 0.098);
+        add(head, new RoundedBoxGeometry(0.048, 0.005, 0.006, 1, 0.002), mats.black, x, 0.012, 0.098);
+      }
+      add(head, new RoundedBoxGeometry(0.016, 0.005, 0.006, 1, 0.002), mats.black, 0, 0.028, 0.1);
+    }
   } else {
   const jacket = new CapsuleGeometry(0.15, 0.28, 6, 16);
 
@@ -413,7 +431,32 @@ function buildClips(): AnimationClip[] {
     rotTrack('LowerLegR', [0, 1], [[0.8, 0, 0], [0.8, 0, 0]]),
     new VectorKeyframeTrack('Hips.position', [0, 1], [0, 0.96, 0, 0, 0.96, 0]),
   ]);
-  return [idle, walk, run, jump, cheer, sit];
+  const pipette = new AnimationClip('pipette', 1.6, [
+    rotTrack('UpperArmR', [0, 0.8, 1.6], [[-1.05, 0, -0.15], [-1.2, 0, -0.05], [-1.05, 0, -0.15]]),
+    rotTrack('LowerArmR', [0, 0.4, 0.8, 1.2, 1.6], [[1.15, 0, 0], [1.35, 0, 0], [1.05, 0, 0], [1.35, 0, 0], [1.15, 0, 0]]),
+    rotTrack('UpperArmL', [0, 1.6], [[-0.35, 0, 0.2], [-0.35, 0, 0.2]]),
+    rotTrack('LowerArmL', [0, 1.6], [[0.4, 0, 0], [0.4, 0, 0]]),
+    rotTrack('Head', [0, 0.8, 1.6], [[0.42, 0.08, 0], [0.5, -0.05, 0], [0.42, 0.08, 0]]),
+    rotTrack('Chest', [0, 1.6], [[0.12, 0, 0], [0.12, 0, 0]]),
+    new VectorKeyframeTrack('Hips.position', [0, 1.6], [0, 0.96, 0, 0, 0.96, 0]),
+  ]);
+  const tube = new AnimationClip('tube', 2, [
+    rotTrack('UpperArmR', [0, 1, 2], [[-1.25, 0, -0.25], [-1.15, 0.1, -0.35], [-1.25, 0, -0.25]]),
+    rotTrack('LowerArmR', [0, 1, 2], [[0.7, 0, 0], [0.85, 0, 0], [0.7, 0, 0]]),
+    rotTrack('UpperArmL', [0, 2], [[-0.2, 0, 0.25], [-0.2, 0, 0.25]]),
+    rotTrack('Head', [0, 1, 2], [[0.15, -0.25, 0], [0.22, -0.4, 0.05], [0.15, -0.25, 0]]),
+    new VectorKeyframeTrack('Hips.position', [0, 2], [0, 0.96, 0, 0, 0.96, 0]),
+  ]);
+  const write = new AnimationClip('write', 1.2, [
+    rotTrack('UpperArmL', [0, 1.2], [[-0.85, 0, 0.15], [-0.85, 0, 0.15]]),
+    rotTrack('UpperArmR', [0, 0.6, 1.2], [[-0.9, 0, -0.1], [-0.95, 0.05, -0.18], [-0.9, 0, -0.1]]),
+    rotTrack('LowerArmL', [0, 1.2], [[1.15, 0, 0], [1.15, 0, 0]]),
+    rotTrack('LowerArmR', [0, 0.3, 0.6, 0.9, 1.2], [[1.2, 0, 0], [1.05, 0.15, 0], [1.25, -0.1, 0], [1.05, 0.12, 0], [1.2, 0, 0]]),
+    rotTrack('Head', [0, 0.6, 1.2], [[0.48, 0.05, 0], [0.42, -0.08, 0], [0.48, 0.05, 0]]),
+    rotTrack('Chest', [0, 1.2], [[0.16, 0, 0], [0.16, 0, 0]]),
+    new VectorKeyframeTrack('Hips.position', [0, 1.2], [0, 0.96, 0, 0, 0.96, 0]),
+  ]);
+  return [idle, walk, run, jump, cheer, sit, pipette, tube, write];
 }
 
 function gait(name: string, hipAmp: number, kneeAmp: number, lean: number, armAmp: number, bob: number): AnimationClip {

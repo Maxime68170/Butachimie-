@@ -14,6 +14,7 @@ import {
 } from 'three';
 import '@fontsource/barlow-condensed/latin-700.css';
 import { createCharacter } from './game/character';
+import { loadWorker } from './game/worker';
 
 const canvas = document.querySelector('canvas');
 if (!canvas) throw new Error('canvas');
@@ -63,6 +64,7 @@ ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 
+await loadWorker();
 const character = createCharacter();
 if (view === 'threeq') character.setYaw(-0.42);
 scene.add(character.root);

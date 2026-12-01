@@ -150,6 +150,30 @@ body.touch .hint-keys { display: none; }
   border-radius: 99px;
 }
 #counter.pop { animation: pop 0.35s ease; }
+#gfx {
+  position: absolute;
+  top: calc(108px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#gfx span { padding: 0 6px; letter-spacing: 0.08em; text-transform: uppercase; }
+#gfx button {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+#gfx button[aria-pressed="true"] { background: var(--yellow); color: #142033; }
 @keyframes pop { from { transform: scale(1.06); } to { transform: none; } }
 
 #clock {

@@ -15,6 +15,7 @@ export const params = {
   reset: q.has('reset'),
   fps: q.has('fps'),
   hour: num('hour', q.get('shot') === 'night' ? 21.6 : 16.55),
+  gfx: q.get('gfx'),
 };
 
 export const mobile = window.matchMedia('(pointer: coarse)').matches

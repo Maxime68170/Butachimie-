@@ -9,6 +9,24 @@ import {
   type Material,
   type Object3D,
 } from 'three';
+
+function stampWorldUv(geo: BufferGeometry, scale: number): void {
+  const pos = geo.getAttribute('position');
+  const nrm = geo.getAttribute('normal');
+  const uv = geo.getAttribute('uv');
+  if (!pos || !nrm || !uv) return;
+  for (let i = 0; i < pos.count; i++) {
+    const nx = Math.abs(nrm.getX(i));
+    const ny = Math.abs(nrm.getY(i));
+    const nz = Math.abs(nrm.getZ(i));
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    if (ny >= nx && ny >= nz) uv.setXY(i, x * scale, z * scale);
+    else if (nx >= nz) uv.setXY(i, z * scale, y * scale);
+    else uv.setXY(i, x * scale, y * scale);
+  }
+}
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export type ShadowMode = 'none' | 'cast' | 'receive' | 'both';
@@ -48,6 +66,8 @@ export class Batcher {
     }
     const clone = geo.clone();
     clone.applyMatrix4(matrix);
+    const uvScale = mat.userData.uvScale as number | undefined;
+    if (uvScale && uvScale > 0) stampWorldUv(clone, uvScale);
     bucket.geos.push(clone);
   }
 

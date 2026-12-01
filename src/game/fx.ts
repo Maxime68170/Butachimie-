@@ -79,8 +79,9 @@ export function createFx(opts: {
     return { mesh, puffs };
   }
 
-  const steam = makePuffs(opts.steam, 18, 0xf4f7f8, 0.28, 14);
-  const smoke = makePuffs([opts.smoke], 16, 0x9aa0a6, 0.22, 16);
+  const steam = makePuffs(opts.steam, 36, 0xf7f8f6, 0.22, 18);
+  const steamCore = makePuffs(opts.steam, 16, 0xd5ddd8, 0.16, 9);
+  const smoke = makePuffs([opts.smoke], 28, 0x8e9498, 0.2, 20);
   const dummy = new Object3D();
 
   function stepPuffs(
@@ -175,8 +176,9 @@ export function createFx(opts: {
     object,
     update(dt, night) {
       time += dt;
-      stepPuffs(steam, opts.steam, 18, dt);
-      stepPuffs(smoke, [opts.smoke], 16, dt);
+    stepPuffs(steam, opts.steam, 36, dt);
+    stepPuffs(steamCore, opts.steam, 16, dt);
+    stepPuffs(smoke, [opts.smoke], 28, dt);
       const flick = 0.85 + Math.sin(time * 17) * 0.08 + Math.sin(time * 29) * 0.06;
       flame.scale.set(flick, 0.9 + flick * 0.3, flick);
       flame2.scale.set(flick * 1.05, 0.85 + Math.sin(time * 13) * 0.15, flick * 1.05);

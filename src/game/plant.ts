@@ -33,7 +33,9 @@ import {
   windowMaterial,
 } from './materials';
 import { createControlRoom } from './controlroom';
+import { createLab } from './lab';
 import { createPicket } from './picket';
+import { buildSite } from './site';
 import { outsideDist, terrainHeight, terrainMesh } from './terrain';
 
 export type Spot = { x: number; y: number; z: number; yaw: number };
@@ -44,6 +46,7 @@ export type World = {
   checkpoints: CheckpointSystem;
   spots: { spawn: Spot; stair: Spot; wall: Spot };
   update: (dt: number, night: number) => void;
+  simulate: (dt: number, px: number, pz: number) => void;
 };
 
 const RISE = 0.18;
@@ -554,6 +557,7 @@ export function buildWorld(): World {
     batch.add(rocks, mats.rock, m, 'none');
   }
 
+  const site = buildSite(batch, col, group);
   batch.build(group);
   const checkpoints = createCheckpoints(checks);
   const fx = createFx({
@@ -566,8 +570,9 @@ export function buildWorld(): World {
     lamps,
   });
   const room = createControlRoom(col);
+  const lab = createLab(col);
   const picket = createPicket(col);
-  group.add(signs, decals, checkpoints.object, fx.object, room.object, picket.object);
+  group.add(signs, decals, checkpoints.object, fx.object, room.object, lab.object, picket.object);
 
   return {
     group,
@@ -582,7 +587,12 @@ export function buildWorld(): World {
       checkpoints.update(dt);
       fx.update(dt, night);
       room.update(dt);
+      lab.update(dt);
       picket.update(dt);
+      site.update(dt);
+    },
+    simulate(dt, px, pz) {
+      site.simulate(dt, px, pz);
     },
   };
 }

@@ -51,7 +51,6 @@ export function terrainMesh(): Mesh {
   const colors = new Float32Array(pos.count * 3);
   const color = new Color();
   const concrete = new Color(0x8e949c);
-  const grass = new Color(0x4d7338);
   const dry = new Color(0x6d6848);
   const rock = new Color(0x8b8378);
   for (let i = 0; i < pos.count; i++) {
@@ -63,7 +62,7 @@ export function terrainMesh(): Mesh {
     if (outsideDist(x, z) <= 0) {
       color.copy(concrete).multiplyScalar(0.92 + n * 0.1);
     } else if (h < 1.4) {
-      color.copy(grass).lerp(dry, n * 0.35);
+      color.setRGB(0.82, 0.9, 0.72).lerp(dry, n * 0.15);
     } else if (h < 4.5) {
       color.copy(dry).lerp(rock, (h - 1.4) / 5);
     } else {
@@ -74,6 +73,8 @@ export function terrainMesh(): Mesh {
     colors[i * 3 + 2] = color.b;
   }
   geo.setAttribute('color', new BufferAttribute(colors, 3));
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) * 0.22, pos.getZ(i) * 0.22);
   geo.computeVertexNormals();
   const mesh = new Mesh(geo, mats.terrain);
   mesh.receiveShadow = true;

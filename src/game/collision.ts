@@ -18,6 +18,7 @@ type Box = {
 type Cyl = { kind: 'cyl'; x: number; z: number; r: number; minY: number; maxY: number };
 type Blocker = Box | Cyl;
 type Floor = { minX: number; maxX: number; minZ: number; maxZ: number; y: number };
+export type VehicleBox = { x: number; z: number; yaw: number; hx: number; hz: number; minY: number; maxY: number };
 
 export type Collision = {
   addBox: (
@@ -30,6 +31,7 @@ export type Collision = {
   ) => void;
   addCyl: (x: number, z: number, r: number, minY: number, maxY: number) => void;
   addFloor: (minX: number, maxX: number, minZ: number, maxZ: number, y: number) => void;
+  setVehicles: (boxes: VehicleBox[]) => void;
   blocked: (x: number, z: number, feetY: number) => boolean;
   support: (x: number, z: number, feetY: number, rising: boolean) => number;
   solid: (x: number, y: number, z: number, radius: number) => boolean;
@@ -45,9 +47,20 @@ function hits(b: Blocker, x: number, z: number, radius: number): boolean {
   return x + radius > b.minX && x - radius < b.maxX && z + radius > b.minZ && z - radius < b.maxZ;
 }
 
+function hitsVehicle(o: VehicleBox, x: number, z: number, radius: number): boolean {
+  const dx = x - o.x;
+  const dz = z - o.z;
+  const fx = Math.sin(o.yaw);
+  const fz = Math.cos(o.yaw);
+  const lx = dx * Math.cos(o.yaw) - dz * Math.sin(o.yaw);
+  const lz = dx * fx + dz * fz;
+  return Math.abs(lx) < o.hx + radius && Math.abs(lz) < o.hz + radius;
+}
+
 export function createCollision(): Collision {
   const blockers: Blocker[] = [];
   const floors: Floor[] = [];
+  let vehicles: VehicleBox[] = [];
 
   return {
     addBox(minX, maxX, minY, maxY, minZ, maxZ) {
@@ -59,6 +72,9 @@ export function createCollision(): Collision {
     addFloor(minX, maxX, minZ, maxZ, y) {
       floors.push({ minX, maxX, minZ, maxZ, y });
     },
+    setVehicles(boxes) {
+      vehicles = boxes;
+    },
     blocked(x, z, feetY) {
       const body0 = feetY + BODY_LOW;
       const body1 = feetY + BODY_HIGH;
@@ -68,6 +84,11 @@ export function createCollision(): Collision {
         if (b.maxY <= feetY + STEP_H && b.minY <= feetY + 0.25) continue;
         if (b.maxY <= body0 || b.minY >= body1) continue;
         if (hits(b, x, z, PLAYER_R)) return true;
+      }
+      for (let i = 0; i < vehicles.length; i++) {
+        const v = vehicles[i];
+        if (feetY + BODY_HIGH < v.minY || feetY + BODY_LOW > v.maxY) continue;
+        if (hitsVehicle(v, x, z, PLAYER_R)) return true;
       }
       return false;
     },
@@ -87,6 +108,11 @@ export function createCollision(): Collision {
         const b = blockers[i];
         if (y < b.minY || y > b.maxY) continue;
         if (hits(b, x, z, radius)) return true;
+      }
+      for (let i = 0; i < vehicles.length; i++) {
+        const v = vehicles[i];
+        if (y < v.minY || y > v.maxY) continue;
+        if (hitsVehicle(v, x, z, radius)) return true;
       }
       return false;
     },

@@ -180,8 +180,8 @@ export function createAtmosphere(scene: Scene): Atmosphere {
       hemi.groundColor.set(day > 0.2 ? 0x8a7356 : 0x1a140e);
       hemi.intensity = 0.28 + day * 0.55;
       fog.color.copy(horizon);
-      fog.near = 18 + day * 16;
-      fog.far = 120 + day * 80;
+      fog.near = 24 + day * 8;
+      fog.far = 95 + day * 55;
       (stars.material as PointsMaterial).opacity = night * 0.95;
       sunDisc.position.copy(sunDir).multiplyScalar(250);
       sunDisc.lookAt(0, 0, 0);
