@@ -86,6 +86,26 @@ export const zones = {
   postes: fromPlan('Postes E.F.', 860, 915, 585, 640),
 };
 
+/** Dalles béton, légèrement en retrait pour laisser une route tout autour. */
+export const pads: Rect[] = [
+  fromPlan('Dalle SDC', 78, 228, 530, 668),
+  fromPlan('Dalle utilités', 278, 482, 514, 642),
+  fromPlan('Dalle 55 B', 608, 928, 32, 172),
+  fromPlan('Dalle 55 A', 608, 928, 252, 368),
+  fromPlan('Dalle 53', 608, 942, 488, 632),
+];
+
+function surround(pad: Rect): Rect[] {
+  const w = 6.4;
+  const g = 0.2;
+  return [
+    { name: `${pad.name} nord`, minX: pad.minX - w, maxX: pad.maxX + w, minZ: pad.minZ - w, maxZ: pad.minZ - g },
+    { name: `${pad.name} sud`, minX: pad.minX - w, maxX: pad.maxX + w, minZ: pad.maxZ + g, maxZ: pad.maxZ + w },
+    { name: `${pad.name} ouest`, minX: pad.minX - w, maxX: pad.minX - g, minZ: pad.minZ, maxZ: pad.maxZ },
+    { name: `${pad.name} est`, minX: pad.maxX + g, maxX: pad.maxX + w, minZ: pad.minZ, maxZ: pad.maxZ },
+  ];
+}
+
 export const roads: Rect[] = [
   widen(fromPlan('AV 13', 530, 555, 120, 690)),
   widen(fromPlan('AV 13 nord', 580, 605, 70, 100)),
@@ -102,6 +122,10 @@ export const roads: Rect[] = [
   widen(fromPlan('Boucle nord', 255, 500, 500, 520)),
   widen(fromPlan('Boucle sud', 255, 500, 640, 660)),
   widen(fromPlan('Accès sud', 520, 565, 680, 730)),
+  widen(fromPlan('Entre 55 B et 55 A', 590, 945, 188, 230)),
+  widen(fromPlan('Entre SDC et utilités', 232, 272, 520, 670)),
+  widen(fromPlan('Ouest SDC', 40, 72, 510, 700)),
+  ...pads.flatMap(surround),
 ];
 
 export type GearPoint = { x: number; z: number };
@@ -115,24 +139,26 @@ function alongX(rect: Rect, count: number, z: number, margin: number): GearPoint
   }));
 }
 
-/** Ouest de l'unité 53 : trois mélangeurs-décanteurs côte à côte, premiers en venant de la SDC. */
+/**
+ * Unité 53 : trois ensembles alignés est-ouest (l'autre axe).
+ * Le point est le mélangeur. Le décanteur allongé est à l'ouest, côté SDC.
+ */
+const mixRowZ = zones.mixte.minZ + 9.5;
 export const mixers: GearPoint[] = [0, 1, 2].map((i) => ({
-  x: zones.mixte.minX + 5.2,
-  z: zones.mixte.maxZ - 3.2 - i * 5.5,
+  x: zones.mixte.minX + 16 + i * 13,
+  z: mixRowZ,
 }));
 
 /** Plus à l'est : deux réacteurs de l'unité mixte. */
 export const reactors53: GearPoint[] = [0, 1].map((i) => ({
-  x: zones.mixte.minX + 24 + i * 14,
-  z: zones.mixte.maxZ - 9.7,
+  x: zones.mixte.minX + 50 + i * 11,
+  z: mixRowZ,
 }));
 
-export const columns55a: GearPoint[] = alongX(
-  zones.distillation,
-  5,
-  (zones.distillation.minZ + zones.distillation.maxZ) / 2,
-  8,
-);
+/** Côté unité mixte (sud). */
+export const columns55aSouth: GearPoint[] = alongX(zones.distillation, 5, zones.distillation.maxZ - 5.5, 7);
+/** Côté synthèse (nord). */
+export const columns55aNorth: GearPoint[] = alongX(zones.distillation, 6, zones.distillation.minZ + 5.5, 6);
 
 export const reactors55b: GearPoint[] = alongX(zones.synthese, 4, zones.synthese.maxZ - 9, 8);
 
@@ -152,11 +178,13 @@ function valve(id: string, name: string, x: number, z: number): ValveDef {
 
 /** Dix vannes au sol, à côté des appareils, hors des volumes de collision. */
 export const valves: ValveDef[] = [
-  ...mixers.map((gear, i) => valve(`v53m-${i + 1}`, 'Vanne 53', gear.x - 4.2, gear.z)),
-  ...reactors53.map((gear, i) => valve(`v53r-${i + 1}`, 'Vanne 53', gear.x, gear.z + 6.2)),
-  ...[columns55a[0], columns55a[2], columns55a[4]].map((gear, i) => valve(`v55a-${i + 1}`, 'Vanne 55 A', gear.x, gear.z + 4.2)),
-  valve('v55b-r', 'Vanne 55 B', reactors55b[1].x, reactors55b[1].z + 6.2),
-  valve('v55b-f', 'Vanne 55 B', flashes55b[0].x + 4.4, flashes55b[0].z),
+  ...mixers.map((gear, i) => valve(`v53m-${i + 1}`, 'Vanne 53', gear.x - 10.4, gear.z)),
+  ...reactors53.map((gear, i) => valve(`v53r-${i + 1}`, 'Vanne 53', gear.x, gear.z + 6.4)),
+  valve('v55a-s1', 'Vanne 55 A', columns55aSouth[0].x, columns55aSouth[0].z + 4.2),
+  valve('v55a-s2', 'Vanne 55 A', columns55aSouth[4].x, columns55aSouth[4].z + 4.2),
+  valve('v55a-n', 'Vanne 55 A', columns55aNorth[2].x, columns55aNorth[2].z - 4.2),
+  valve('v55b-r', 'Vanne 55 B', reactors55b[1].x, reactors55b[1].z + 6.4),
+  valve('v55b-f', 'Vanne 55 B', flashes55b[0].x + 4.6, flashes55b[0].z),
 ];
 
 function sign(title: string, sub: string, px: number, py: number, yaw: number, w: number, h: number, y: number): SignDef {

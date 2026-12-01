@@ -26,7 +26,7 @@ import { createPlayer } from './player';
 import { createRemotes } from './remotes';
 import { insideControl, ROOM } from './controlroom';
 import { insideLab, LAB } from './lab';
-import { bounds, roads, spawn as mapSpawn, zones } from './layout';
+import { bounds, pads, roads, spawn as mapSpawn, zones } from './layout';
 import { buildWorld } from './plant';
 import { clearSave, loadSave } from './save';
 import { aimFill, createAtmosphere } from './sky';
@@ -698,6 +698,8 @@ export class Game {
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#8d949c';
     fill(bounds.minX + 6, bounds.maxX - 6, bounds.minZ + 6, bounds.maxZ - 8);
+    ctx.fillStyle = '#b7bdc4';
+    for (const pad of pads) fill(pad.minX, pad.maxX, pad.minZ, pad.maxZ);
     ctx.fillStyle = '#3a4046';
     for (const road of roads) fill(road.minX, road.maxX, road.minZ, road.maxZ);
     ctx.fillStyle = '#1a4c56';

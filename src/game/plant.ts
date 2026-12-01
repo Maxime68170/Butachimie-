@@ -16,9 +16,11 @@ import { addColumn, addFlash, addMixer, addReactor, Kit } from './equipment';
 import { createFx } from './fx';
 import {
   column55b,
-  columns55a,
+  columns55aNorth,
+  columns55aSouth,
   flashes55b,
   mixers,
+  pads,
   reactors53,
   reactors55b,
   roads,
@@ -58,7 +60,14 @@ export function buildWorld(): World {
     yaw: 0,
   }));
 
-  for (const road of roads) slab(batch, mats.asphalt, road, 0.06, 0.045, 'receive');
+  for (const pad of pads) {
+    slab(batch, mats.concrete, pad, 0.18, 0.1, 'receive');
+    col.addFloor(pad.minX, pad.maxX, pad.minZ, pad.maxZ, 0.19);
+  }
+  for (const road of roads) {
+    slab(batch, mats.asphalt, road, 0.08, 0.05, 'receive');
+    col.addFloor(road.minX, road.maxX, road.minZ, road.maxZ, 0.09);
+  }
   centerline(batch, roads[0]);
   centerline(batch, roads[2]);
 
@@ -82,11 +91,13 @@ export function buildWorld(): World {
   const kit = new Kit();
   for (const gear of mixers) addMixer(kit, col, gear);
   for (const gear of reactors53) addReactor(kit, col, gear);
-  for (const gear of columns55a) addColumn(kit, col, gear);
-  for (let i = 0; i < columns55a.length - 1; i++) {
-    const a = columns55a[i];
-    const b = columns55a[i + 1];
-    kit.cyl(mats.pipeOrange, (a.x + b.x) / 2, 10, a.z, 0.22, Math.abs(b.x - a.x) - 3.2, 'x');
+  for (const row of [columns55aSouth, columns55aNorth]) {
+    for (const gear of row) addColumn(kit, col, gear);
+    for (let i = 0; i < row.length - 1; i++) {
+      const a = row[i];
+      const b = row[i + 1];
+      kit.cyl(mats.pipeOrange, (a.x + b.x) / 2, 10, a.z, 0.22, Math.abs(b.x - a.x) - 3.2, 'x');
+    }
   }
   for (const gear of reactors55b) addReactor(kit, col, gear);
   for (const gear of flashes55b) addFlash(kit, col, gear);

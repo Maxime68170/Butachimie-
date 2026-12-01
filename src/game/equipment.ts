@@ -60,20 +60,26 @@ export class Kit {
   }
 }
 
-/** Mélangeur à l'ouest, décanteur horizontal qui part vers l'est. */
+/**
+ * Mélangeur vertical. Le décanteur, même famille de cuve mais allongé,
+ * est à l'ouest : c'est la face rencontrée en venant de la SDC.
+ */
 export function addMixer(kit: Kit, col: Collision, gear: GearPoint): void {
   const { x, z } = gear;
+  const settlerX = x - 6.6;
+  kit.cyl(mats.tank, settlerX, 2.05, z, 1.65, 11.5, 'z', true);
+  col.addBox(settlerX - 1.65, settlerX + 1.65, 0.35, 3.7, z - 5.75, z + 5.75);
+  kit.box(mats.concreteDark, settlerX, 0.35, z - 3.4, 2.8, 0.7, 0.7);
+  kit.box(mats.concreteDark, settlerX, 0.35, z + 3.4, 2.8, 0.7, 0.7);
+  kit.box(mats.navy, settlerX, 3.15, z, 1.3, 0.55, 1.3);
+  kit.box(mats.steelDark, settlerX, 2.1, z - 5.5, 2.9, 2.2, 0.4);
+  kit.cyl(mats.pipeGreen, (settlerX + x) / 2, 1.7, z, 0.22, x - settlerX - 3.4, 'x');
+
   kit.cyl(mats.tankBlue, x, 2.7, z, 2.05, 5.2, 'y', true);
   col.addCyl(x, z, 2.05, 0, 5.2);
   kit.box(mats.navy, x, 5.65, z, 1.5, 0.7, 1.5);
   kit.cyl(mats.steelDark, x, 3.4, z, 0.12, 3.2);
   kit.cyl(mats.steel, x, 1.35, z, 1.15, 0.16);
-  kit.cyl(mats.tank, x + 6.4, 2.15, z, 1.55, 10.2, 'x', true);
-  col.addBox(x + 1.4, x + 11.5, 0.5, 3.7, z - 1.55, z + 1.55);
-  kit.box(mats.concreteDark, x + 3.2, 0.35, z, 0.7, 0.7, 2.6);
-  kit.box(mats.concreteDark, x + 9.4, 0.35, z, 0.7, 0.7, 2.6);
-  kit.box(mats.steelDark, x + 11.2, 2.2, z, 0.35, 2.4, 2.8);
-  kit.cyl(mats.pipeGreen, x + 11.6, 1.1, z, 0.18, 1.4, 'x');
 }
 
 /** Cuve à double enveloppe, agitateur, échelle et passerelle. */
