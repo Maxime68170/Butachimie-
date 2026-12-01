@@ -22,6 +22,8 @@ export type NetSnapshot = {
   tone: 'muted' | 'ok' | 'error';
 };
 
+export type CarSync = { i: number; x: number; z: number; yaw: number; set: boolean; seats: Array<string | null> };
+
 type PeerMsg = Pose & { id: string; name: string; slot: number; look?: number };
 
 export type NetEvent =
@@ -30,6 +32,10 @@ export type NetEvent =
   | { type: 'pose'; id: string; name: string; pose: Pose; look: number }
   | { type: 'say'; id: string; v: string | null; e: string | null }
   | { type: 'look'; id: string; look: number }
+  | { type: 'seat'; car: number; seat: number; id: string | null }
+  | { type: 'seatno'; car: number; seat: number }
+  | { type: 'car'; car: number; x: number; z: number; yaw: number; v: number }
+  | { type: 'cars'; cars: CarSync[] }
   | { type: 'left'; id: string }
   | { type: 'cleared' }
   | { type: 'lost' };
@@ -105,6 +111,11 @@ export type Net = {
   sendSay: (msg: { v?: string; e?: string }) => void;
   /** Packed look (helmet | vest << 3 | accessories << 6), resent on every (re)connection. */
   sendLook: (look: number) => void;
+  /** Claim a seat (0 = driver) or leave with seat -1. Answered by a 'seat' or 'seatno' event. */
+  sendSeat: (car: number, seat: number) => void;
+  /** Driver state of a car, throttled to the server rate. */
+  sendCar: (car: number, x: number, z: number, yaw: number, v: number, force?: boolean) => void;
+  id: () => string | null;
 };
 
 export function createNet(url: string | null = resolveWsUrl()): Net {
@@ -129,6 +140,7 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
   let lastPose: Pose | null = null;
   let pending: Pose | null = null;
   let myLook = 0;
+  let lastCar = 0;
   const listeners = new Set<Listener>();
 
   function emit(event: NetEvent): void {
@@ -172,7 +184,7 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
     setStatus('ready', `${playersLabel(players, room)}${extra}`, 'ok');
   }
 
-  function applyHello(msg: { room?: string; self?: PeerMsg; peers?: PeerMsg[] }): void {
+  function applyHello(msg: { room?: string; self?: PeerMsg; peers?: PeerMsg[]; cars?: CarSync[] }): void {
     const self = msg.self;
     if (!self || typeof msg.room !== 'string') return;
     room = msg.room;
@@ -185,6 +197,7 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
     phase = 'ready';
     emit({ type: 'cleared' });
     for (const peer of msg.peers ?? []) emitPose(peer);
+    emit({ type: 'cars', cars: Array.isArray(msg.cars) ? msg.cars : [] });
     emit({ type: 'hello' });
     if (myLook) sendRaw({ op: 'look', look: myLook });
     describeReady();
@@ -291,7 +304,7 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
       }
       if (op === 'hello') {
         window.clearTimeout(connectTimer);
-        applyHello(msg as { room?: string; self?: PeerMsg; peers?: PeerMsg[] });
+        applyHello(msg as { room?: string; self?: PeerMsg; peers?: PeerMsg[]; cars?: CarSync[] });
         if (id && room) intent = { kind: 'resume', room, id };
         return;
       }
@@ -318,6 +331,26 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
         const v = typeof msg.v === 'string' ? msg.v : null;
         const e = typeof msg.e === 'string' ? msg.e : null;
         if (from && (v || e)) emit({ type: 'say', id: from, v, e });
+        return;
+      }
+      if (op === 'seat') {
+        const car = Number(msg.car);
+        const seat = Number(msg.seat);
+        if (Number.isInteger(car) && Number.isInteger(seat)) {
+          emit({ type: 'seat', car, seat, id: typeof msg.id === 'string' ? msg.id : null });
+        }
+        return;
+      }
+      if (op === 'seatno') {
+        emit({ type: 'seatno', car: Number(msg.car), seat: Number(msg.seat) });
+        return;
+      }
+      if (op === 'car') {
+        const car = Number(msg.car);
+        const x = Number(msg.x);
+        const z = Number(msg.z);
+        const yaw = Number(msg.yaw);
+        if (Number.isInteger(car) && [x, z, yaw].every(Number.isFinite)) emit({ type: 'car', car, x, z, yaw, v: Number(msg.v) || 0 });
         return;
       }
       if (op === 'look') {
@@ -460,6 +493,17 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
       if (phase !== 'ready') return;
       sendRaw({ op: 'say', ...msg });
     },
+    sendSeat(car, seat) {
+      if (phase === 'ready') sendRaw({ op: 'seat', car, seat });
+    },
+    sendCar(car, x, z, yaw, v, force = false) {
+      if (phase !== 'ready') return;
+      const now = performance.now();
+      if (!force && now - lastCar < 60) return;
+      lastCar = now;
+      sendRaw({ op: 'car', car, x: round(x), z: round(z), yaw: round(yaw), v: round(v) });
+    },
+    id: () => id,
     sendLook(look) {
       myLook = look;
       if (phase === 'ready') sendRaw({ op: 'look', look });

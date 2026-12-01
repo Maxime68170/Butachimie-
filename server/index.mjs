@@ -86,10 +86,14 @@ export function startServer(options = {}) {
       if (msg.op === 'leave') {
         if (!ctx) return;
         const { code, id } = ctx;
+        const freed = hub.release(code, id);
         hub.drop(code, id);
         sockets.delete(id);
         ctx = null;
-        for (const entry of others(code, id)) send(entry.ws, { op: 'left', id });
+        for (const entry of others(code, id)) {
+          for (const msg of freed) send(entry.ws, msg);
+          send(entry.ws, { op: 'left', id });
+        }
         return;
       }
 
@@ -108,12 +112,34 @@ export function startServer(options = {}) {
         ctx = { code: result.code, id: result.self.id };
         sockets.set(result.self.id, { ws, code: result.code, id: result.self.id });
         if (prev && prev.ws !== ws) prev.ws.close();
-        send(ws, { op: 'hello', room: result.code, self: result.self, peers: result.peers });
+        send(ws, { op: 'hello', room: result.code, self: result.self, peers: result.peers, cars: result.cars });
         if (msg.op !== 'resume') {
           for (const entry of others(result.code, result.self.id)) {
             send(entry.ws, { op: 'joined', peer: result.self });
           }
         }
+        return;
+      }
+
+      if (ctx && msg.op === 'seat') {
+        const result = hub.seat(ctx.code, ctx.id, msg, Date.now());
+        if (!result.ok) {
+          send(ws, { op: 'seatno', car: msg.car, seat: msg.seat });
+          return;
+        }
+        for (const entry of sockets.values()) {
+          if (entry.code === ctx.code) for (const out of result.msgs) send(entry.ws, out);
+        }
+        return;
+      }
+
+      if (ctx && msg.op === 'car') {
+        const now = Date.now();
+        if (now - (ws._carAt ?? 0) < 40) return;
+        const relay = hub.car(ctx.code, ctx.id, msg);
+        if (!relay) return;
+        ws._carAt = now;
+        for (const entry of others(ctx.code, ctx.id)) send(entry.ws, relay);
         return;
       }
 
@@ -143,6 +169,9 @@ export function startServer(options = {}) {
       if (sockets.get(id)?.ws !== ws) return;
       sockets.delete(id);
       hub.markOffline(code, id, Date.now());
+      for (const out of hub.release(code, id)) {
+        for (const entry of others(code, id)) send(entry.ws, out);
+      }
     };
 
     ws.on('close', detach);

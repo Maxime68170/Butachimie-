@@ -220,6 +220,89 @@ test('voice lines, emotes and looks: relayed, validated, rate-limited', async ()
   }
 });
 
+test('cars: seats are claimed once, the driver streams, leaving frees the car', async () => {
+  const srv = await startServer({ port: 0, host: '127.0.0.1', graceMs: 300, sweepMs: 50 });
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  try {
+    const a = new WebSocket(`ws://127.0.0.1:${srv.port}`);
+    const trackA = track(a);
+    await opened(a);
+    a.send(JSON.stringify({ op: 'create', name: 'Maxime' }));
+    const helloA = await trackA.waitFor((msg) => msg.op === 'hello');
+    assert.deepEqual(helloA.cars, [], 'untouched cars are not listed');
+    const b = new WebSocket(`ws://127.0.0.1:${srv.port}`);
+    const trackB = track(b);
+    await opened(b);
+    b.send(JSON.stringify({ op: 'join', name: 'Léa', room: helloA.room }));
+    const helloB = await trackB.waitFor((msg) => msg.op === 'hello');
+    await trackA.waitFor((msg) => msg.op === 'joined');
+
+    // A takes the wheel, everybody hears it
+    a.send(JSON.stringify({ op: 'seat', car: 0, seat: 0 }));
+    const sa = await trackA.waitFor((msg) => msg.op === 'seat');
+    const sb = await trackB.waitFor((msg) => msg.op === 'seat');
+    assert.deepEqual([sa.car, sa.seat, sa.id], [0, 0, helloA.self.id]);
+    assert.deepEqual(sb, sa);
+    await pause(300);
+    // B tries the same seat: refused, only B is told
+    b.send(JSON.stringify({ op: 'seat', car: 0, seat: 0 }));
+    await trackB.waitFor((msg) => msg.op === 'seatno');
+    // B takes a passenger seat
+    b.send(JSON.stringify({ op: 'seat', car: 0, seat: 2 }));
+    const sb2 = await trackB.waitFor((msg) => msg.op === 'seat');
+    assert.equal(sb2.id, helloB.self.id);
+    assert.equal(sb2.seat, 2);
+    // garbage is ignored
+    for (const bad of [{ car: 9, seat: 0 }, { car: 0, seat: 7 }, { car: 'x', seat: 'y' }]) {
+      b.send(JSON.stringify({ op: 'seat', ...bad }));
+    }
+    // only the driver streams the car; a passenger's car frames are ignored
+    b.send(JSON.stringify({ op: 'car', car: 0, x: 5, z: 5, yaw: 1, v: 3 }));
+    await pause(120);
+    assert.equal(trackA.msgs.some((msg) => msg.op === 'car'), false, 'passenger cannot move the car');
+    a.send(JSON.stringify({ op: 'car', car: 0, x: -70, z: 60, yaw: 3, v: 6 }));
+    const frame = await trackB.waitFor((msg) => msg.op === 'car');
+    assert.equal(frame.car, 0);
+    assert.equal(frame.x, -70);
+    assert.equal(frame.v, 6);
+    a.send(JSON.stringify({ op: 'car', car: 0, x: 99999, z: 0, yaw: 0, v: 0 }));
+    await pause(120);
+    assert.equal(trackB.msgs.some((msg) => msg.op === 'car'), false, 'out of range refused');
+
+    // a late joiner sees seats and the car pose
+    const c = new WebSocket(`ws://127.0.0.1:${srv.port}`);
+    const trackC = track(c);
+    await opened(c);
+    c.send(JSON.stringify({ op: 'join', name: 'Zoé', room: helloA.room }));
+    const helloC = await trackC.waitFor((msg) => msg.op === 'hello');
+    const seen = helloC.cars.find((car) => car.i === 0);
+    assert.deepEqual(seen.seats, [helloA.self.id, null, helloB.self.id, null]);
+    assert.equal(seen.set, true);
+
+    // the driver gets out: seat freed, car stopped (final frame with v 0)
+    a.send(JSON.stringify({ op: 'seat', car: 0, seat: -1 }));
+    const freed = await trackB.waitFor((msg) => msg.op === 'seat' && msg.seat === 0);
+    assert.equal(freed.id, null);
+    const stop = await trackB.waitFor((msg) => msg.op === 'car');
+    assert.equal(stop.v, 0);
+
+    // a passenger who disconnects frees the seat (after the grace period)
+    c.send(JSON.stringify({ op: 'seat', car: 1, seat: 3 }));
+    await trackB.waitFor((msg) => msg.op === 'seat' && msg.id === helloC.self.id);
+    c.close();
+    const gone = await trackB.waitFor((msg) => msg.op === 'seat' && msg.seat === 3 && msg.id === null, 3000);
+    assert.equal(gone.car, 1);
+    // an old client that never speaks about cars keeps working
+    b.send(JSON.stringify({ op: 'state', x: 1, y: 0, z: 2, yaw: 0, anim: 'idle', present: true }));
+    const st = await trackA.waitFor((msg) => msg.op === 'state');
+    assert.equal(st.x, 1);
+    a.close();
+    b.close();
+  } finally {
+    await srv.close();
+  }
+});
+
 function opened(ws) {
   if (ws.readyState === WebSocket.OPEN) return Promise.resolve();
   return new Promise((resolve, reject) => {

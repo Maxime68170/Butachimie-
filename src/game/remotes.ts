@@ -24,6 +24,7 @@ type Remote = {
   update: ReturnType<typeof createCharacter>['update'];
   extras: Extras;
   look: number;
+  seat: (() => { x: number; y: number; z: number; yaw: number }) | null;
 };
 
 const SPEED: Record<AnimName, number> = { idle: 0, walk: 6.2, run: 12.4 };
@@ -34,6 +35,8 @@ export type Remotes = {
   emote: (id: string, name: EmoteName) => void;
   /** Last shown position of a remote, or null when not visible. */
   where: (id: string) => RemoteView | null;
+  /** Pins a remote player to a moving seat (or releases with null). */
+  setSeat: (id: string, seat: (() => { x: number; y: number; z: number; yaw: number }) | null) => void;
   remove: (id: string) => void;
   clear: () => void;
   step: (dt: number, playing: boolean, now: number) => void;
@@ -60,6 +63,7 @@ export function createRemotes(scene: Scene): Remotes {
       update: character.update,
       extras,
       look: 0,
+      seat: null,
     };
     map.set(id, remote);
     return remote;
@@ -103,6 +107,10 @@ export function createRemotes(scene: Scene): Remotes {
     emote(id, name) {
       map.get(id)?.extras.emote(name);
     },
+    setSeat(id, seat) {
+      const remote = map.get(id) ?? (seat ? spawn(id, 'Jeff') : null);
+      if (remote) remote.seat = seat;
+    },
     where(id) {
       return map.get(id)?.shown ?? null;
     },
@@ -119,6 +127,16 @@ export function createRemotes(scene: Scene): Remotes {
     step(dt, playing, now) {
       const renderTime = now - INTERP_DELAY;
       for (const remote of map.values()) {
+        if (remote.seat && playing) {
+          const seat = remote.seat();
+          remote.present = true;
+          remote.root.visible = true;
+          remote.root.position.set(seat.x, seat.y, seat.z);
+          remote.setYaw(seat.yaw);
+          remote.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });
+          remote.shown = { id: remote.id, name: remote.name, x: seat.x, y: seat.y, z: seat.z, yaw: seat.yaw, anim: 'idle' };
+          continue;
+        }
         if (!playing || !remote.present) {
           remote.root.visible = false;
           remote.shown = null;

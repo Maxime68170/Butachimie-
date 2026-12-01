@@ -45,7 +45,7 @@ export const LINES: VoiceId[] = ['l1', 'l2', 'l3'];
 export const WHEEL_PHRASES: VoiceId[] = ['e1', 'e2', 'e3', 'e4', 'e5'];
 
 export type Surface = 'concrete' | 'metal' | 'grass' | 'tile';
-export type Sfx = 'snore' | 'horn' | 'meow' | 'coffee' | 'clap' | 'pop';
+export type Sfx = 'snore' | 'horn' | 'meow' | 'coffee' | 'clap' | 'pop' | 'bump' | 'clunk' | 'door' | 'water' | 'whirr';
 export type At = { x: number; z: number };
 
 export type AudioBus = {
@@ -61,6 +61,8 @@ export type AudioBus = {
   setFires: (spots: At[]) => void;
   /** 0 = silent, 1 = urgent. */
   setAlarm: (level: number) => void;
+  /** Engine of car i. `at` undefined = the car we sit in. speed01 in 0..1. */
+  setEngine: (i: number, at: At | undefined, speed01: number, running: boolean) => void;
   tick: (dt: number) => void;
 };
 
@@ -87,6 +89,7 @@ export function createAudio(): AudioBus {
   const L = { x: 0, z: 0, fx: 0, fz: 1, inside: false };
   let fires: At[] = [];
   let alarmLevel = 0;
+  const engines: Array<{ osc: OscillatorNode; gain: GainNode } | null> = [];
   let alarmPhase = 0;
   let crackle = 0;
 
@@ -210,6 +213,32 @@ export function createAudio(): AudioBus {
     alarmFilter.connect(alarmGain);
     alarmGain.connect(master);
     alarmOsc.start();
+
+    // car engines: a filtered saw plus a lower square, pitch follows speed
+    for (let i = 0; i < 3; i++) {
+      const osc = audio.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 46;
+      const sub = audio.createOscillator();
+      sub.type = 'square';
+      sub.frequency.value = 23;
+      const subGain = audio.createGain();
+      subGain.gain.value = 0.5;
+      const lp = audio.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 340;
+      const gain = audio.createGain();
+      gain.gain.value = 0;
+      osc.connect(lp);
+      sub.connect(subGain);
+      subGain.connect(lp);
+      lp.connect(gain);
+      gain.connect(master);
+      osc.start();
+      sub.start();
+      engines.push({ osc, gain });
+      (osc as OscillatorNode & { sub?: OscillatorNode }).sub = sub;
+    }
   }
 
   function spatial(at?: At): { gain: number; pan: number } | null {
@@ -375,6 +404,21 @@ export function createAudio(): AudioBus {
         tone(1175, 1175, 'square', 1.0, 0.1, 0.05, at);
       } else if (kind === 'clap') {
         for (let i = 0; i < 5; i++) window.setTimeout(() => burst(at, 'bandpass', 1700, 1.2, 0.07, 0.35), i * 180);
+      } else if (kind === 'bump') {
+        burst(at, 'lowpass', 220, 0.8, 0.28, 0.5);
+        tone(90, 50, 'triangle', 0, 0.22, 0.22, at, 300);
+      } else if (kind === 'clunk') {
+        burst(at, 'lowpass', 700, 1.2, 0.12, 0.4);
+        tone(160, 90, 'square', 0.02, 0.12, 0.1, at, 600);
+      } else if (kind === 'door') {
+        burst(at, 'bandpass', 500, 1, 0.16, 0.35);
+        tone(120, 70, 'triangle', 0, 0.14, 0.14, at, 500);
+      } else if (kind === 'whirr') {
+        tone(90, 460, 'sawtooth', 0, 1.2, 0.06, at, 900);
+        tone(460, 470, 'sawtooth', 1.2, 1.6, 0.06, at, 900);
+        tone(470, 70, 'sawtooth', 2.8, 1.4, 0.05, at, 800);
+      } else if (kind === 'water') {
+        for (let i = 0; i < 8; i++) window.setTimeout(() => burst(at, 'highpass', 3000, 0.5, 0.2, 0.07), i * 90);
       } else {
         tone(500, 900, 'sine', 0, 0.08, 0.1, at);
       }
@@ -399,6 +443,18 @@ export function createAudio(): AudioBus {
     },
     setAlarm(level) {
       alarmLevel = level;
+    },
+    setEngine(i, at, speed01, running) {
+      const e = engines[i];
+      if (!ctx || !e) return;
+      const sp = spatial(at);
+      const level = running && sp ? (0.03 + 0.07 * Math.min(1, Math.abs(speed01))) * sp.gain : 0;
+      const now = ctx.currentTime;
+      e.gain.gain.setTargetAtTime(mute ? 0 : level, now, 0.08);
+      const f = 42 + Math.min(1, Math.abs(speed01)) * 85;
+      e.osc.frequency.setTargetAtTime(f, now, 0.1);
+      const sub = (e.osc as OscillatorNode & { sub?: OscillatorNode }).sub;
+      sub?.frequency.setTargetAtTime(f / 2, now, 0.1);
     },
     tick(dt) {
       if (!ctx || !master) return;

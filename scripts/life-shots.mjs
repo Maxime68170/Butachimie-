@@ -53,7 +53,13 @@ try {
     await wait(300);
     await shot('menu-personnalisation');
   } else if (scene === 'foreman') {
-    await place(col(), 0, 0, 0.2, 7);
+    await place(72.9, 2.2, Math.PI, 0.18, 5);
+    await wait(800);
+    await api(() => window.__nordchim.foreman());
+    await page.waitForFunction(() => window.__nordchim.life().foreman === 'shout', { timeout: 90000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('#bubbles .bubble')].some((b) => b.style.left && b.textContent.length > 4), { timeout: 30000 });
+    await shot('contremaitre-crie');
+    console.log(JSON.stringify(await api(() => window.__nordchim.life())));
   } else if (scene === 'persona2') {
     await place(7.4, 68, Math.PI, 0.1, 2.6);
     await page.click('#btn-look');
@@ -85,12 +91,11 @@ try {
     }
     for (const name of ['wave', 'clap', 'dance']) {
       await api((n) => window.__nordchim.doEmote(n), name);
-      await wait(900);
+      await wait(6500);
       await shot(`jeff-emote-${name}`);
-      await wait(3600);
+      await wait(9000);
     }
   }
 } finally {
   await browser.close();
 }
-function col() { return 0; }

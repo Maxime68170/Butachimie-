@@ -714,3 +714,42 @@ body:not(.playing) #lines, body:not(.playing) #tools, body:not(.playing) .panel 
   #tools { top: calc(110px + env(safe-area-inset-top)); }
   .panel { top: calc(160px + env(safe-area-inset-top)); max-height: calc(100vh - 170px); }
 }
+
+/* ---- action contextuelle (monter, descendre, ouvrir...) et klaxon ---- */
+#use, #horn {
+  position: fixed;
+  border: 0;
+  border-radius: 999px;
+  font: 700 18px/1 "Barlow Condensed", "Arial Narrow", sans-serif;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  z-index: 5;
+  pointer-events: auto;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+#use {
+  right: calc(22px + env(safe-area-inset-right));
+  bottom: calc(222px + env(safe-area-inset-bottom));
+  min-width: 118px;
+  height: 52px;
+  padding: 0 18px;
+  background: #faca30;
+  color: #1a1408;
+}
+#horn {
+  right: calc(112px + env(safe-area-inset-right));
+  bottom: calc(46px + env(safe-area-inset-bottom));
+  height: 52px;
+  padding: 0 18px;
+  background: #e8ecf1;
+  color: #14161c;
+}
+#use[hidden], #horn[hidden] { display: none; }
+#use:active, #horn:active { transform: scale(0.96); }
+body:not(.playing) #use, body:not(.playing) #horn { display: none; }
+@media (max-height: 430px) {
+  #use { bottom: calc(190px + env(safe-area-inset-bottom)); height: 44px; }
+  #horn { bottom: calc(34px + env(safe-area-inset-bottom)); height: 44px; }
+}

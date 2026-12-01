@@ -34,8 +34,8 @@ try {
   };
   await a.evaluateOnNewDocument(pump);
   await b.evaluateOnNewDocument(pump);
-  await a.goto(origin, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await b.goto(origin, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await a.goto(origin + '/?ws=ws://127.0.0.1:4732&debug=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await b.goto(origin + '/?ws=ws://127.0.0.1:4732&debug=1', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await a.waitForFunction(() => window.__nordchim?.ready === true, { timeout: 90000 });
   await b.waitForFunction(() => window.__nordchim?.ready === true, { timeout: 90000 });
 

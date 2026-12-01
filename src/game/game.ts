@@ -20,6 +20,7 @@ import { createBubbles, type Bubbles } from './bubbles';
 import { createLife, type Life } from './life';
 import { enhance, packLook, unpackLook, type EmoteName, type Extras } from './persona';
 import { createTalkUi, type TalkUi } from './talkui';
+import { CAR_COUNT, createVehicles, type Vehicles } from './vehicles';
 import { VOICES, LINES, WHEEL_PHRASES, type AudioBus, type Surface, type VoiceId } from './audio';
 import { damp, dampAngle, formatHour } from './math';
 import type { Hud } from './hud';
@@ -29,7 +30,7 @@ import type { Net } from './net';
 import { createPlayer } from './player';
 import { createRemotes } from './remotes';
 import { insideControl, SDC_DOORS } from './controlroom';
-import { insideLab, LAB } from './lab';
+import { createVisits, visitAt, VISITS, type Visits } from './visits';
 import { bounds, pads, roads, spawn as mapSpawn, zones } from './layout';
 import { buildWorld } from './plant';
 import { clearSave, loadLookCode, loadSave, writeLookCode } from './save';
@@ -93,6 +94,12 @@ export type DebugAPI = {
   muted: boolean;
   /** Jeff is inside the LEC walls. */
   inside: boolean;
+  use: () => void;
+  visits: () => Record<string, unknown>;
+  visitPrompt: () => string | null;
+  honk: () => void;
+  carState: { local: number; seat: number };
+  cars: () => Array<{ x: number; z: number; yaw: number; speed: number; seats: Array<string | null> }>;
   lec: { doors: typeof SDC_DOORS };
   say: { sent: number; heard: number; last: string | null };
 };
@@ -149,6 +156,12 @@ export class Game {
   private readonly talk: TalkUi;
   private readonly life: Life;
   private lookCode = 0;
+  private readonly vehicles: Vehicles;
+  private readonly visits: Visits;
+  private localCar = -1;
+  private mySeat = -1;
+  private pendingSeat: { car: number; seat: number; at: number } | null = null;
+  private lastHorn = 0;
   private lastSay = -1e9;
   private stride = 0;
   private sayStats = { sent: 0, heard: 0, last: null as string | null };
@@ -207,9 +220,37 @@ export class Game {
     });
     this.scene.add(this.life.object);
     this.audio.setFires(this.world.life.fires);
+    this.vehicles = createVehicles();
+    this.scene.add(this.vehicles.object);
+    this.world.collision.setVehicles(this.vehicles.boxes(-1));
+    this.visits = createVisits(this.world.collision, {
+      toast: (text) => this.hud.toast(text),
+      sfx: (kind, at) => this.audio.sfx(kind, at),
+    });
+    this.scene.add(this.visits.object);
+    this.hud.onUse(() => this.useAction());
+    this.hud.onHorn(() => this.honk());
+    window.addEventListener('keydown', (event) => {
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (!this.playing || tag === 'INPUT' || tag === 'TEXTAREA' || event.repeat) return;
+      if (event.code === 'KeyF') this.useAction();
+      else if (event.code === 'KeyH') this.honk();
+    });
     this.net.subscribe((event) => {
-      if (event.type === 'cleared') this.remotes.clear();
-      else if (event.type === 'left') this.remotes.remove(event.id);
+      if (event.type === 'cleared') {
+        this.remotes.clear();
+        this.vehicles.keepOnly(this.myId());
+      } else if (event.type === 'left') {
+        this.remotes.remove(event.id);
+        this.vehicles.clearSeatsOf(event.id);
+      } else if (event.type === 'cars') this.applyCars(event.cars);
+      else if (event.type === 'seat') this.applySeat(event.car, event.seat, event.id);
+      else if (event.type === 'seatno') {
+        this.pendingSeat = null;
+        this.hud.toast('Cette place est prise.');
+      } else if (event.type === 'car') {
+        if (!(this.localCar === event.car && this.mySeat === 0)) this.vehicles.pushRemote(event.car, event.x, event.z, event.yaw, event.v, performance.now() / 1000);
+      }
       else if (event.type === 'pose') this.remotes.upsert(event.id, event.name, event.pose, performance.now() / 1000, event.look);
       else if (event.type === 'look') this.remotes.setLook(event.id, event.look);
       else if (event.type === 'say') this.heard(event.id, event.v, event.e);
@@ -287,6 +328,12 @@ export class Game {
         lookCode: 0,
         muted: false,
         inside: false,
+        use: () => this.useAction(),
+        visits: () => this.visits.state(),
+        visitPrompt: () => this.visits.nearest(this.player.x, this.player.z)?.label ?? null,
+        honk: () => this.honk(),
+        carState: { local: -1, seat: -1 },
+        cars: () => Array.from({ length: CAR_COUNT }, (_, i) => ({ ...this.vehicles.pose(i), seats: [...this.vehicles.seatsOf(i)] })),
         lec: { doors: SDC_DOORS },
         say: this.sayStats,
         place: (x, y, z, yaw) => {
@@ -343,6 +390,7 @@ export class Game {
         lookCode: { get: () => this.lookCode },
         muted: { get: () => this.audio.muted() },
         inside: { get: () => insideControl(this.player.x, this.player.z) },
+        carState: { get: () => ({ local: this.localCar, seat: this.mySeat }) },
       });
       window.__nordchim = api;
     }
@@ -415,6 +463,9 @@ export class Game {
   }
 
   toMenu(): void {
+    if (this.localCar >= 0) this.exitCar(true);
+    this.hud.setUse(null);
+    this.hud.setHorn(false);
     this.playing = false;
     this.briefing = false;
     this.missionOver = false;
@@ -536,6 +587,161 @@ export class Game {
     this.syncBody();
   }
 
+  private myId(): string {
+    return this.net.id() ?? 'me';
+  }
+
+  /** Snapshot sent when joining a room: positions and seat holders of the cars. */
+  private applyCars(list: Array<{ i: number; x: number; z: number; yaw: number; set: boolean; seats: Array<string | null> }>): void {
+    if (this.localCar >= 0) this.exitCar(false);
+    for (let i = 0; i < CAR_COUNT; i++) {
+      for (let s = 0; s < 4; s++) this.applySeat(i, s, null, true);
+    }
+    for (const car of list) {
+      if (car.i < 0 || car.i >= CAR_COUNT) continue;
+      if (car.set) this.vehicles.snap(car.i, car.x, car.z, car.yaw);
+      car.seats.forEach((holder, seat) => {
+        if (holder) this.applySeat(car.i, seat, holder, true);
+      });
+    }
+  }
+
+  private applySeat(car: number, seat: number, id: string | null, quiet = false): void {
+    if (car < 0 || car >= CAR_COUNT || seat < 0 || seat > 3) return;
+    const prev = this.vehicles.seatsOf(car)[seat];
+    if (id !== null) {
+      this.vehicles.clearSeatsOf(id);
+      this.remotes.setSeat(id, null);
+    }
+    this.vehicles.setSeat(car, seat, id);
+    if (id === null) {
+      if (prev && prev !== this.myId()) this.remotes.setSeat(prev, null);
+      else if (prev && prev === this.myId() && this.localCar === car && !this.pendingSeat) this.exitCar(false);
+      return;
+    }
+    if (id === this.myId()) {
+      this.pendingSeat = null;
+      if (this.localCar !== car || this.mySeat !== seat) this.enterCar(car, seat);
+      return;
+    }
+    this.remotes.setSeat(id, () => this.vehicles.seatWorld(car, seat));
+    if (!quiet) this.audio.sfx('door', this.vehicles.pose(car));
+  }
+
+  private enterCar(car: number, seat: number): void {
+    this.localCar = car;
+    this.mySeat = seat;
+    this.vehicles.setSeat(car, seat, this.myId());
+    this.audio.sfx('door');
+    const p = this.vehicles.pose(car);
+    this.player.place(p.x, 0, p.z, p.yaw);
+    this.player.speed = 0;
+    this.lookYaw = 0;
+    this.lookYawTarget = 0;
+    this.hud.toast(seat === 0
+      ? 'Au volant : ZQSD ou flèches, H klaxon, F pour descendre.'
+      : 'Passager : F pour descendre.');
+  }
+
+  /** Steps out of the car. `notify` tells the server (false when the server asked). */
+  private exitCar(notify: boolean): void {
+    const car = this.localCar;
+    if (car < 0) return;
+    const seat = this.mySeat;
+    const p = this.vehicles.pose(car);
+    this.localCar = -1;
+    this.mySeat = -1;
+    this.vehicles.setSeat(car, seat, null);
+    this.world.collision.setVehicles(this.vehicles.boxes(-1));
+    const s = Math.sin(p.yaw);
+    const c = Math.cos(p.yaw);
+    const spots: Array<[number, number]> = seat % 2 === 0
+      ? [[2.0, 0], [-2.0, 0], [0, -2.9], [0, 2.9]]
+      : [[-2.0, 0], [2.0, 0], [0, -2.9], [0, 2.9]];
+    let spot: [number, number] | null = null;
+    for (const [lx, lz] of spots) {
+      const x = p.x + lx * c + lz * s;
+      const z = p.z - lx * s + lz * c;
+      if (!this.world.collision.blocked(x, z, 0)) {
+        spot = [x, z];
+        break;
+      }
+    }
+    const at = spot ?? [p.x + 2.2 * c, p.z - 2.2 * s];
+    this.player.place(at[0], 0, at[1], p.yaw);
+    this.audio.sfx('door');
+    if (notify) {
+      if (seat === 0) this.net.sendCar(car, p.x, p.z, p.yaw, 0, true);
+      this.net.sendSeat(car, -1);
+    }
+    this.audio.setEngine(car, undefined, 0, false);
+  }
+
+  /** Contextual button / F key: get in or out of a car, or use what is nearby. */
+  private useAction(): void {
+    if (!this.playing || this.briefing || this.missionOver) return;
+    if (this.localCar >= 0) {
+      this.exitCar(true);
+      return;
+    }
+    const near = this.vehicles.nearest(this.player.x, this.player.z);
+    if (!near) {
+      this.visits.nearest(this.player.x, this.player.z)?.run();
+      return;
+    }
+    if (this.net.online()) {
+      this.pendingSeat = { car: near.car, seat: near.seat, at: performance.now() };
+      this.net.sendSeat(near.car, near.seat);
+    } else {
+      this.applySeat(near.car, near.seat, this.myId());
+    }
+  }
+
+  private honk(): void {
+    if (this.localCar < 0 || this.mySeat !== 0) return;
+    const now = performance.now();
+    if (now - this.lastHorn < 700) return;
+    this.lastHorn = now;
+    this.audio.sfx('horn');
+    this.net.sendSay({ e: 'horn' });
+  }
+
+  private carFrame(dt: number, input: FrameInput): void {
+    if (this.pendingSeat && performance.now() - this.pendingSeat.at > 2500) this.pendingSeat = null;
+    if (this.localCar >= 0) {
+      const car = this.localCar;
+      if (this.mySeat === 0 && !this.briefing && !this.missionOver) {
+        const impact = this.vehicles.drive(car, dt, { throttle: input.moveY, steer: input.moveX }, this.world.collision);
+        if (impact > 2.5) {
+          this.audio.sfx('bump');
+          this.shake = Math.max(this.shake, Math.min(0.3, impact * 0.025));
+        }
+        const p = this.vehicles.pose(car);
+        this.net.sendCar(car, p.x, p.z, p.yaw, p.speed);
+      }
+      const p = this.vehicles.pose(car);
+      this.player.place(p.x, 0, p.z, p.yaw);
+      this.player.speed = 0;
+    }
+    this.vehicles.update(dt, performance.now() / 1000, this.mySeat === 0 ? this.localCar : -1);
+    this.world.collision.setVehicles(this.vehicles.boxes(this.localCar));
+    const engines = this.vehicles.engines();
+    engines.forEach((e, i) => {
+      const mine = i === this.localCar;
+      this.audio.setEngine(i, mine ? undefined : { x: e.x, z: e.z }, Math.abs(e.speed) / 13.5, e.running);
+    });
+    // contextual button
+    let label: string | null = null;
+    if (this.playing && !this.briefing && !this.missionOver) {
+      if (this.localCar >= 0) label = 'Descendre';
+      else if (this.vehicles.nearest(this.player.x, this.player.z)) label = 'Monter';
+      else label = this.visits.nearest(this.player.x, this.player.z)?.label ?? null;
+    }
+    this.visits.update(dt, this.player.x, this.player.z);
+    this.hud.setUse(label);
+    this.hud.setHorn(this.localCar >= 0 && this.mySeat === 0 && this.playing);
+  }
+
   /** Line button or wheel phrase: voice, bubble over Jeff, and a message to the others. */
   private sayLine(id: VoiceId): boolean {
     if (!this.playing || !(LINES.includes(id) || WHEEL_PHRASES.includes(id))) return false;
@@ -578,6 +784,12 @@ export class Game {
       this.sayStats.heard += 1;
       this.sayStats.last = voice;
     }
+    if (e === 'horn') {
+      for (let i = 0; i < CAR_COUNT; i++) {
+        if (this.vehicles.seatsOf(i)[0] === id) this.audio.sfx('horn', this.vehicles.pose(i));
+      }
+      return;
+    }
     if (e === 'dance' || e === 'clap' || e === 'wave') {
       this.remotes.emote(id, e);
       if (e === 'clap') this.audio.sfx('clap', at);
@@ -603,7 +815,7 @@ export class Game {
     audio.listen(this.player.x, this.player.z, dir.x, dir.z, insideControl(this.player.x, this.player.z, 0.2));
     const mission = this.playing && !this.free && !this.missionOver;
     audio.setAlarm(mission ? (this.missionTime <= 30 ? 1 : 0.45) : 0);
-    if (this.playing && !this.briefing && !this.missionOver && this.player.grounded && this.player.speed > 0.8) {
+    if (this.playing && this.localCar < 0 && !this.briefing && !this.missionOver && this.player.grounded && this.player.speed > 0.8) {
       this.stride += this.player.speed * dt;
       const every = this.player.running ? 2.9 : 2.1;
       if (this.stride >= every) {
@@ -633,6 +845,12 @@ export class Game {
     this.podium.visible = false;
     const rim = this.menuKey.userData.rim as SpotLight | undefined;
     if (rim) rim.intensity = 0;
+    if (this.localCar >= 0) {
+      const seat = this.vehicles.seatWorld(this.localCar, this.mySeat);
+      this.character.root.position.set(seat.x, seat.y, seat.z);
+      this.character.setYaw(seat.yaw);
+      return;
+    }
     this.character.root.position.set(this.player.x, this.player.y, this.player.z);
     this.character.setYaw(this.player.yaw);
   }
@@ -668,13 +886,14 @@ export class Game {
         this.lookYaw = dampAngle(this.lookYaw, this.lookYawTarget, 8, dt);
         if (this.shotPitch === null) this.camPitch = damp(this.camPitch, this.pitchTarget, 8, dt);
         this.world.simulate(dt, this.player.x, this.player.z);
-        this.player.step(dt, input, this.world.collision, this.camYaw);
-        this.followYaw = dampAngle(this.followYaw, this.player.yaw + Math.PI, 3.2, dt);
+        if (this.localCar < 0) this.player.step(dt, input, this.world.collision, this.camYaw);
+        this.followYaw = dampAngle(this.followYaw, this.player.yaw + Math.PI, this.localCar >= 0 ? 2.4 : 3.2, dt);
         this.camYaw = this.followYaw + this.lookYaw;
-        if (!this.free) this.operate(input);
+        if (!this.free && this.localCar < 0) this.operate(input);
       } else {
         this.world.simulate(dt, 0, 30);
       }
+      if (this.playing) this.carFrame(dt, input);
       if (this.playing) this.syncBody();
       else this.presentMenu(dt);
       this.publish(this.playing);
@@ -792,8 +1011,8 @@ export class Game {
       this.menuKey.intensity = 28;
     } else {
       this.menuKey.intensity = 0;
-      const inside = insideControl(px, pz, 0.4) || insideLab(px, pz, 0.4);
-      const dist = this.shotDist > 0 ? this.shotDist : inside ? 3.9 : 6.6;
+      const inside = insideControl(px, pz, 0.4) || visitAt(px, pz, 0.4) !== null;
+      const dist = this.shotDist > 0 ? this.shotDist : this.localCar >= 0 ? 9 : inside ? 3.9 : 6.6;
       if (this.shotPitch !== null) this.camPitch = this.shotPitch;
       const cp = Math.cos(this.camPitch);
       this.desired.set(
@@ -849,7 +1068,7 @@ export class Game {
     const x0 = bounds.minX;
     const x1 = bounds.maxX;
     const z0 = bounds.minZ;
-    const z1 = bounds.maxZ;
+    const z1 = Math.max(bounds.maxZ, 92);
     const px = (x: number) => ((x - x0) / (x1 - x0)) * w;
     const py = (z: number) => ((z - z0) / (z1 - z0)) * h;
     const fill = (minX: number, maxX: number, minZ: number, maxZ: number) => {
@@ -870,6 +1089,8 @@ export class Game {
     for (const zone of [zones.sdc, zones.chaufferie, zones.synthese, zones.distillation, zones.mixte]) {
       fill(zone.minX, zone.maxX, zone.minZ, zone.maxZ);
     }
+    ctx.fillStyle = '#4a78b8';
+    for (const v of VISITS) fill(v.minX, v.maxX, v.minZ, v.maxZ);
     if (!this.free) for (let i = 0; i < this.world.checkpoints.defs.length; i++) {
       const d = this.world.checkpoints.defs[i];
       const done = this.world.checkpoints.collected[i];
@@ -952,7 +1173,7 @@ export class Game {
       return;
     }
     const defs = this.world.checkpoints.defs;
-    const bounds = insideLab(this.player.x, this.player.z) ? LAB : null;
+    const bounds = visitAt(this.player.x, this.player.z);
     const ranked = defs
       .map((def, index) => ({ def, index, d: Math.hypot(def.x - this.player.x, def.z - this.player.z) }))
       .filter((item) => !this.world.checkpoints.collected[item.index])

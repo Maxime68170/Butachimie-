@@ -52,7 +52,7 @@ const radioMat = new MeshStandardMaterial({ color: 0x14171b, roughness: 0.38, me
 const beltMat = new MeshStandardMaterial({ color: 0x6b4428, roughness: 0.42, metalness: 0.12 });
 const buckleMat = new MeshStandardMaterial({ color: 0xc5bfb2, roughness: 0.28, metalness: 0.82 });
 const ochreMat = new MeshStandardMaterial({ color: 0xc48c30, roughness: 0.78, metalness: 0.02 });
-const bandMat = new MeshStandardMaterial({ color: 0xd5dbe2, roughness: 0.22, metalness: 0.72 });
+const bandMat = new MeshStandardMaterial({ color: 0xc9cfd6, roughness: 0.14, metalness: 0.6, emissive: 0x24282c, emissiveIntensity: 0.3 });
 
 function lockHips(clip: AnimationClip): void {
   for (const track of clip.tracks) {
@@ -136,9 +136,13 @@ function srgb(r: number, g: number, b: number): [number, number, number] {
   return [f(r), f(g), f(b)];
 }
 
-const NAVY = srgb(18, 58, 158);
+// Bleu de Butachimie (brand #001489), lifted a little so the cloth keeps its folds in daylight.
+const NAVY = srgb(3, 28, 148);
+const NAVY_DEEP = srgb(1, 18, 108);
+const OCHRE = srgb(196, 140, 48);
+const OCHRE_DEEP = srgb(150, 104, 34);
 const GLOVE = srgb(142, 144, 138);
-const BOOT = srgb(22, 20, 18);
+const BOOT = srgb(54, 36, 25);
 const BELT = srgb(112, 72, 40);
 const BUCKLE = srgb(198, 192, 176);
 const SKIN = srgb(214, 170, 142);
@@ -208,17 +212,32 @@ function cloth(rgb: [number, number, number], part: number, rough: number, metal
   return { rgb, part, rough, metal };
 }
 
+function scale(rgb: [number, number, number], k: number): [number, number, number] {
+  return [rgb[0] * k, rgb[1] * k, rgb[2] * k];
+}
+
 function uniformAt(v: Vector3, n: Vector3, bone: string): Tone {
   if (/Head|headfront|head_end/.test(bone)) return cloth(SKIN, 0, 0.5);
   if (/neck/.test(bone)) return cloth(SKIN, 1, 0.52);
   if (/Hand/.test(bone)) return cloth(GLOVE, 4, 0.55, 0.06);
   if (/Foot|Toe/.test(bone) || v.y < 0.12) {
-    return cloth(v.y < 0.028 ? [BOOT[0] * 0.55, BOOT[1] * 0.55, BOOT[2] * 0.55] : BOOT, 5, 0.46, 0.08);
+    return cloth(v.y < 0.028 ? scale(BOOT, 0.5) : BOOT, 5, 0.5, 0.06);
   }
-  if (/Hips/.test(bone) && v.y > 0.9 && v.y < 1.08) {
+  if (/Hips/.test(bone) && v.y > 0.962 && v.y < 1.038) {
     const buckle = Math.abs(v.x) < 0.035 && n.z > 0.25;
     return buckle ? cloth(BUCKLE, 7, 0.25, 0.82) : cloth(BELT, 6, 0.42, 0.1);
   }
+  const radius = Math.hypot(v.x, v.z - 0.01);
+  // Stand-up collar and shoulder yokes in ochre.
+  if (/Shoulder/.test(bone) && v.y > 1.44 && radius < 0.112) return cloth(v.y > 1.52 ? OCHRE_DEEP : OCHRE, 2, 0.8);
+  if (/Shoulder/.test(bone) && v.y > 1.37 && n.y > 0.55 && Math.abs(v.x) > 0.06) return cloth(OCHRE, 2, 0.8);
+  // Wear: elbows and knees faded, trouser hems and cuffs dirty.
+  const elbow = Math.hypot(Math.abs(v.x) - 0.36, v.y - 1.266) < 0.07;
+  const knee = Math.hypot(Math.abs(v.x) - 0.14, v.y - 0.53) < 0.075 && n.z > 0.2;
+  if (elbow || knee) return cloth(scale(NAVY, 1.9), 3, 0.93);
+  if (v.y < 0.3) return cloth(scale(NAVY, 0.72), 1, 0.9);
+  // Chest pockets and the seam band under the yoke are a shade deeper.
+  if (v.y > 1.2 && v.y < 1.32 && n.z > 0.45 && Math.abs(Math.abs(v.x) - 0.1) < 0.045) return cloth(NAVY_DEEP, 1, 0.84);
   return cloth(NAVY, 1, 0.84);
 }
 
@@ -240,7 +259,7 @@ function dressMaterial(mesh: SkinnedMesh): void {
     metalness: 0.02,
   });
   const detail = detectTier() === 'bas' ? 0 : 1;
-  material.customProgramCacheKey = () => `jeff-worker-v10-${detail}`;
+  material.customProgramCacheKey = () => `jeff-worker-v11-${detail}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uJeffDetail = { value: detail };
     shader.vertexShader = shader.vertexShader
@@ -280,8 +299,14 @@ function dressMaterial(mesh: SkinnedMesh): void {
         `#include <map_fragment>
          if (vJeffPart > 0.5) {
            float weave = 1.0;
-           if (uJeffDetail > 0.5 && vJeffPart < 2.5) {
-             weave = 0.97 + 0.03 * sin(vJeffPos.x * 64.0) * sin(vJeffPos.y * 64.0);
+           if (uJeffDetail > 0.5 && vJeffPart < 3.5) {
+             float ph = (vJeffPos.x + vJeffPos.y * 0.8) * 430.0;
+             float aa = 1.0 - smoothstep(0.7, 2.0, fwidth(ph));
+             float twill = 0.5 + 0.5 * sin(ph + sin(vJeffPos.y * 430.0) * 0.6);
+             float fold = sin(vJeffPos.y * 21.0 + sin(vJeffPos.x * 11.0 + vJeffPos.z * 7.0) * 2.1);
+             float crease = 0.5 + 0.5 * sin(vJeffPos.y * 47.0 + vJeffPos.x * 5.0);
+             weave = (0.93 + 0.07 * twill * aa) * (0.95 + 0.05 * fold) * (0.985 + 0.015 * crease);
+             if (vJeffPart > 2.5) weave *= 0.96 + 0.08 * sin(vJeffPos.x * 90.0 + vJeffPos.y * 70.0);
            }
            diffuseColor.rgb = vJeffColor * weave;
          }`,
@@ -289,9 +314,13 @@ function dressMaterial(mesh: SkinnedMesh): void {
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-         if (uJeffDetail > 0.5 && vJeffPart > 0.5 && vJeffPart < 2.5) {
-           float seam = sin(vJeffPos.y * 36.0);
-           normal = normalize(normal + vec3(dFdx(seam), dFdy(seam), 0.0) * 0.07);
+         if (uJeffDetail > 0.5 && vJeffPart > 0.5 && vJeffPart < 3.5) {
+           float seam = sin(vJeffPos.y * 36.0 + sin(vJeffPos.x * 11.0) * 0.9);
+           normal = normalize(normal + vec3(dFdx(seam), dFdy(seam), 0.0) * 0.06);
+           float tph = (vJeffPos.x + vJeffPos.y * 0.8) * 430.0;
+           float taa = 1.0 - smoothstep(0.7, 2.0, fwidth(tph));
+           float tw = sin(tph);
+           normal = normalize(normal + vec3(dFdx(tw), dFdy(tw), 0.0) * 0.012 * taa);
          }`,
       )
       .replace(
@@ -340,18 +369,21 @@ function dress(root: Object3D): void {
     }
     const arm = findBone(root, `${side}Arm`);
     const fore = findBone(root, `${side}ForeArm`);
-    const host = gear(arm);
-    if (arm && fore && host) {
+    const hand = findBone(root, `${side}Hand`);
+    // Reflective bands: one on the upper arm, one on the forearm.
+    for (const [from, to, along, r] of [[arm, fore, 0.11, 0.078], [fore, hand, 0.09, 0.066]] as const) {
+      const host = gear(from);
+      if (!from || !to || !host) continue;
       const a = new Vector3();
       const b = new Vector3();
-      arm.getWorldPosition(a);
-      fore.getWorldPosition(b);
+      from.getWorldPosition(a);
+      to.getWorldPosition(b);
       const q = new Quaternion();
-      arm.getWorldQuaternion(q);
+      from.getWorldQuaternion(q);
       const localDir = b.sub(a).normalize().applyQuaternion(q.invert());
-      const ring = new Mesh(new CylinderGeometry(0.078, 0.078, 0.05, 18), bandMat);
+      const ring = new Mesh(new CylinderGeometry(r, r, 0.045, 18), bandMat);
       ring.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), localDir);
-      ring.position.copy(localDir.clone().multiplyScalar(0.11));
+      ring.position.copy(localDir.clone().multiplyScalar(along));
       ring.castShadow = true;
       host.add(ring);
     }

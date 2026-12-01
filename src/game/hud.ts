@@ -24,6 +24,11 @@ export type Hud = {
   markers: HTMLElement;
   names: HTMLElement;
   bubbles: HTMLElement;
+  /** Contextual action button: text or null to hide. */
+  setUse: (text: string | null) => void;
+  onUse: (cb: () => void) => void;
+  setHorn: (on: boolean) => void;
+  onHorn: (cb: () => void) => void;
   setTouch: (on: boolean) => void;
   joystick: HTMLElement;
   knob: HTMLElement;
@@ -61,6 +66,8 @@ export function createHud(): Hud {
   const markers = must<HTMLElement>('markers');
   const names = must<HTMLElement>('names');
   const bubbles = must<HTMLElement>('bubbles');
+  const use = must<HTMLButtonElement>('use');
+  const horn = must<HTMLButtonElement>('horn');
   const joystick = must<HTMLElement>('joystick');
   const knob = must<HTMLElement>('knob');
   let toastTimer = 0;
@@ -70,6 +77,25 @@ export function createHud(): Hud {
     markers,
     names,
     bubbles,
+    setUse(text) {
+      use.hidden = text === null;
+      if (text !== null && use.textContent !== text) use.textContent = text;
+    },
+    onUse(cb) {
+      use.addEventListener('click', () => {
+        cb();
+        use.blur();
+      });
+    },
+    setHorn(on) {
+      horn.hidden = !on;
+    },
+    onHorn(cb) {
+      horn.addEventListener('click', () => {
+        cb();
+        horn.blur();
+      });
+    },
     joystick,
     knob,
     setReady() {

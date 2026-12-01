@@ -4,7 +4,7 @@ import { mats } from './materials';
 import { Mesh } from 'three';
 import { smoothstep } from './math';
 
-export const PAD = { minX: bounds.minX, maxX: bounds.maxX, minZ: bounds.minZ, maxZ: bounds.maxZ };
+export const PAD = { minX: bounds.minX, maxX: bounds.maxX, minZ: bounds.minZ, maxZ: Math.max(bounds.maxZ, 100) };
 
 function hash(ix: number, iz: number): number {
   let n = ix * 374761393 + iz * 668265263;

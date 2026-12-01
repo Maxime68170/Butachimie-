@@ -3,7 +3,10 @@ const MAX_PLAYERS = 8;
 const MAX_ROOMS = 400;
 /** Voice lines and wheel phrases a player may shout, and the emotes they may play. */
 export const SAY_VOICES = ['l1', 'l2', 'l3', 'e1', 'e2', 'e3', 'e4', 'e5'];
-export const SAY_EMOTES = ['dance', 'clap', 'wave'];
+export const SAY_EMOTES = ['dance', 'clap', 'wave', 'horn'];
+export const CAR_COUNT = 3;
+export const CAR_SEATS = 4;
+const SEAT_GAP_MS = 250;
 /** Minimum gap between two say messages of one player (anti-spam). */
 export const SAY_GAP_MS = 1800;
 const LOOK_GAP_MS = 400;
@@ -46,6 +49,42 @@ function wrapYaw(yaw) {
   if (y <= -Math.PI) y += tau;
   else if (y > Math.PI) y -= tau;
   return y;
+}
+
+function makeCars() {
+  return Array.from({ length: CAR_COUNT }, () => ({
+    x: 0, z: 0, yaw: 0, speed: 0, set: false, seatAt: 0,
+    /** @type {Array<string | null>} */
+    seats: Array.from({ length: CAR_SEATS }, () => null),
+  }));
+}
+
+/** @param {{ cars: ReturnType<typeof makeCars> }} room */
+function carsView(room) {
+  return room.cars
+    .map((c, i) => ({ i, x: c.x, z: c.z, yaw: c.yaw, set: c.set, seats: [...c.seats] }))
+    .filter((c) => c.set || c.seats.some(Boolean));
+}
+
+/**
+ * Frees every seat held by `id`; a freed driver seat stops the car where it is.
+ * @param {{ cars: ReturnType<typeof makeCars> }} room
+ * @param {string} id
+ */
+function freeSeats(room, id) {
+  const msgs = [];
+  room.cars.forEach((car, i) => {
+    car.seats.forEach((holder, s) => {
+      if (holder !== id) return;
+      car.seats[s] = null;
+      msgs.push({ op: 'seat', car: i, seat: s, id: null });
+      if (s === 0) {
+        car.speed = 0;
+        if (car.set) msgs.push({ op: 'car', car: i, x: car.x, z: car.z, yaw: car.yaw, v: 0 });
+      }
+    });
+  });
+  return msgs;
 }
 
 /**
@@ -149,10 +188,10 @@ export function createHub(options = {}) {
       if (rooms.size >= MAX_ROOMS) return { ok: false, error: 'busy' };
       const code = freshCode();
       if (!code) return { ok: false, error: 'busy' };
-      const room = { code, players: new Map() };
+      const room = { code, players: new Map(), cars: makeCars() };
       rooms.set(code, room);
       const self = add(room, sanitizeName(name));
-      return { ok: true, code, self: view(self), peers: [] };
+      return { ok: true, code, self: view(self), peers: [], cars: [] };
     },
 
     /**
@@ -166,7 +205,7 @@ export function createHub(options = {}) {
       if (!room) return { ok: false, error: 'room' };
       if (room.players.size >= MAX_PLAYERS) return { ok: false, error: 'full' };
       const self = add(room, sanitizeName(name));
-      return { ok: true, code, self: view(self), peers: peersOf(room, self.id) };
+      return { ok: true, code, self: view(self), peers: peersOf(room, self.id), cars: carsView(room) };
     },
 
     /**
@@ -182,7 +221,7 @@ export function createHub(options = {}) {
       player.online = true;
       player.goneAt = 0;
       player.name = sanitizeName(name);
-      return { ok: true, code, self: view(player), peers: peersOf(room, player.id) };
+      return { ok: true, code, self: view(player), peers: peersOf(room, player.id), cars: carsView(room) };
     },
 
     /**
@@ -231,6 +270,72 @@ export function createHub(options = {}) {
       if (v) out.v = v;
       if (e) out.e = e;
       return out;
+    },
+
+    /**
+     * Claim (seat 0..3) or leave (seat -1) a seat. `msgs` go to everybody in the
+     * room, the sender included; `ok` is false when the seat is taken.
+     * @param {string} code
+     * @param {string} id
+     * @param {Record<string, unknown>} raw
+     * @param {number} now
+     */
+    seat(code, id, raw, now) {
+      const room = rooms.get(code);
+      const player = room?.players.get(id);
+      if (!room || !player || !player.online) return { ok: false, msgs: [] };
+      const car = finite(raw.car, 0, CAR_COUNT - 1);
+      const seat = finite(raw.seat, -1, CAR_SEATS - 1);
+      if (car === null || seat === null || !Number.isInteger(car) || !Number.isInteger(seat)) return { ok: false, msgs: [] };
+      const c = room.cars[car];
+      if (now - c.seatAt < SEAT_GAP_MS && seat >= 0 && c.seats[seat] !== id) return { ok: false, msgs: [] };
+      if (seat < 0) return { ok: true, msgs: freeSeats(room, id) };
+      if (c.seats[seat] === id) return { ok: true, msgs: [{ op: 'seat', car, seat, id }] };
+      const taken = c.seats[seat];
+      if (taken !== null && room.players.get(taken)?.online) return { ok: false, msgs: [] };
+      const msgs = freeSeats(room, id);
+      if (taken !== null) c.seats[seat] = null;
+      c.seats[seat] = id;
+      c.seatAt = now;
+      msgs.push({ op: 'seat', car, seat, id });
+      return { ok: true, msgs };
+    },
+
+    /**
+     * Driver state of a car. Only the holder of seat 0 may move it.
+     * @param {string} code
+     * @param {string} id
+     * @param {Record<string, unknown>} raw
+     */
+    car(code, id, raw) {
+      const room = rooms.get(code);
+      const player = room?.players.get(id);
+      if (!room || !player || !player.online) return null;
+      const index = finite(raw.car, 0, CAR_COUNT - 1);
+      if (index === null || !Number.isInteger(index)) return null;
+      const car = room.cars[index];
+      if (car.seats[0] !== id) return null;
+      const x = finite(raw.x, -220, 220);
+      const z = finite(raw.z, -220, 220);
+      const yaw = wrapYaw(raw.yaw);
+      const v = finite(raw.v, -40, 40);
+      if (x === null || z === null || yaw === null || v === null) return null;
+      car.x = x;
+      car.z = z;
+      car.yaw = yaw;
+      car.speed = v;
+      car.set = true;
+      return { op: 'car', car: index, x, z, yaw, v };
+    },
+
+    /**
+     * Frees the seats of a player who left or lost the connection.
+     * @param {string} code
+     * @param {string} id
+     */
+    release(code, id) {
+      const room = rooms.get(code);
+      return room ? freeSeats(room, id) : [];
     },
 
     /**
