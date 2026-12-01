@@ -1,9 +1,15 @@
 import {
   ACESFilmicToneMapping,
+  CylinderGeometry,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
   PCFShadowMap,
   PerspectiveCamera,
+  SpotLight,
   SRGBColorSpace,
   Scene,
+  TorusGeometry,
   Vector3,
   WebGLRenderer,
 } from 'three';
@@ -43,6 +49,7 @@ export type DebugAPI = {
   clearStick: () => void;
   jump: () => void;
   place: (x: number, y: number, z: number, yaw?: number) => void;
+  setLook: (yaw: number) => void;
 };
 
 export class Game {
@@ -55,7 +62,7 @@ export class Game {
   private readonly atmosphere;
   private readonly input;
   private playing = false;
-  private hours = 10.5;
+  private hours = 17.35;
   private camYaw = 0;
   private followYaw = 0;
   private lookYaw = 0;
@@ -74,6 +81,9 @@ export class Game {
   private drops = 0;
   private last = performance.now();
   private cinematic = 0;
+  private menuYaw = 0.4;
+  private readonly podium = new Group();
+  private readonly menuKey = new SpotLight(0xfff1dc, 0, 14, Math.PI / 5, 0.6, 1);
   private collectedIds: string[];
   private graphics!: ReturnType<typeof createGraphics>;
 
@@ -101,6 +111,7 @@ export class Game {
     this.resize();
     this.scene.add(this.world.group);
     this.scene.add(this.character.root);
+    this.buildPodium();
     this.atmosphere = createAtmosphere(this.scene);
     this.graphics = createGraphics(this.renderer, this.scene, this.camera);
     this.applyTierScale(this.graphics.tier);
@@ -146,6 +157,11 @@ export class Game {
           this.followYaw = this.player.yaw + Math.PI;
           this.camYaw = this.followYaw;
           this.syncBody();
+        },
+        setLook: (yaw: number) => {
+          this.lookYaw = yaw;
+          this.lookHold = 60;
+          this.camYaw = this.followYaw + this.lookYaw;
         },
       };
       Object.defineProperties(api, {
@@ -242,7 +258,46 @@ export class Game {
     this.graphics?.resize(this.renderer.domElement.width, this.renderer.domElement.height);
   }
 
+  private buildPodium(): void {
+    const disc = new Mesh(
+      new CylinderGeometry(1.15, 1.25, 0.08, 40),
+      new MeshStandardMaterial({ color: 0x1a2230, roughness: 0.4, metalness: 0.55 }),
+    );
+    disc.position.y = 0.04;
+    disc.receiveShadow = true;
+    const ring = new Mesh(
+      new TorusGeometry(1.05, 0.025, 8, 40),
+      new MeshStandardMaterial({ color: 0xfaca30, roughness: 0.35, metalness: 0.4 }),
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.09;
+    this.podium.add(disc, ring);
+    this.podium.position.set(1.55, 0, 112);
+    this.scene.add(this.podium);
+    this.menuKey.position.set(0.1, 3.1, 114.8);
+    this.menuKey.target.position.set(1.55, 1.1, 112);
+    this.menuKey.castShadow = false;
+    this.scene.add(this.menuKey, this.menuKey.target);
+    const rim = new SpotLight(0x9ec4ff, 0, 10, Math.PI / 6, 0.8, 1);
+    rim.position.set(3.2, 2.2, 110.4);
+    rim.target.position.set(1.55, 1.2, 112);
+    this.scene.add(rim, rim.target);
+    this.menuKey.userData.rim = rim;
+  }
+
+  private presentMenu(dt: number): void {
+    this.menuYaw += dt * 0.35;
+    this.podium.visible = true;
+    this.character.root.position.set(1.55, 0, 112);
+    this.character.setYaw(this.menuYaw);
+    const rim = this.menuKey.userData.rim as SpotLight | undefined;
+    if (rim) rim.intensity = 12;
+  }
+
   private syncBody(): void {
+    this.podium.visible = false;
+    const rim = this.menuKey.userData.rim as SpotLight | undefined;
+    if (rim) rim.intensity = 0;
     this.character.root.position.set(this.player.x, this.player.y, this.player.z);
     this.character.setYaw(this.player.yaw);
   }
@@ -276,14 +331,15 @@ export class Game {
       } else {
         this.world.simulate(dt, 0, 30);
       }
-      this.syncBody();
+      if (this.playing) this.syncBody();
+      else this.presentMenu(dt);
       this.character.update({
         dt,
-        speed: this.player.speed,
-        moving: this.player.speed > 0.2,
-        grounded: this.player.grounded,
-        vy: this.player.vy,
-        running: this.player.running,
+        speed: this.playing ? this.player.speed : 0,
+        moving: this.playing && this.player.speed > 0.2,
+        grounded: true,
+        vy: this.playing ? this.player.vy : 0,
+        running: this.playing && this.player.running,
       });
       this.updateCamera(dt);
       const focus = this.scratch.set(this.player.x, this.player.y + 1.2, this.player.z);
@@ -340,10 +396,11 @@ export class Game {
     const py = this.player.y;
     const pz = this.player.z;
     if (!this.playing) {
-      const ang = this.cinematic * 0.08;
-      this.desired.set(Math.sin(ang) * 78, 32 + Math.sin(this.cinematic * 0.2) * 4, Math.cos(ang) * 48);
-      this.look.set(0, 6, -8);
+      this.desired.set(0.15, 1.45, 115.6);
+      this.look.set(1.55, 1.05, 112);
+      this.menuKey.intensity = 28;
     } else {
+      this.menuKey.intensity = 0;
       const inside = insideControl(px, pz, 0.4) || insideLab(px, pz, 0.4);
       const dist = inside ? 2.7 : 6.6;
       const cp = Math.cos(this.camPitch);

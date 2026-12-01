@@ -36,6 +36,7 @@ import { createControlRoom } from './controlroom';
 import { createLab } from './lab';
 import { createPicket } from './picket';
 import { buildSite } from './site';
+import { buildProcess } from './process';
 import { outsideDist, terrainHeight, terrainMesh } from './terrain';
 
 export type Spot = { x: number; y: number; z: number; yaw: number };
@@ -558,7 +559,9 @@ export function buildWorld(): World {
   }
 
   const site = buildSite(batch, col, group);
+  const processLights = buildProcess(batch, col);
   batch.build(group);
+  group.add(processLights);
   const checkpoints = createCheckpoints(checks);
   const fx = createFx({
     steam: [

@@ -13,6 +13,8 @@ import {
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createCharacter } from './character';
 import type { Collision } from './collision';
+import { dressFacade } from './facade';
+import { detectTier } from './graphics';
 
 export const ROOM = { minX: 8.05, maxX: 22.6, minZ: 71.9, maxZ: 86.1, doorZ0: 76.6, doorZ1: 80.0 };
 
@@ -34,7 +36,7 @@ function tex(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => voi
 
 const wall = new MeshStandardMaterial({ color: 0xd5d8de, roughness: 0.85 });
 const trim = new MeshStandardMaterial({ color: 0x001489, roughness: 0.55 });
-const floorMat = new MeshStandardMaterial({ color: 0x2a3138, roughness: 0.7 });
+const floorMat = new MeshStandardMaterial({ color: 0x3e4a55, roughness: 0.92, metalness: 0 });
 const deskMat = new MeshStandardMaterial({ color: 0x1c242c, roughness: 0.5 });
 const chairMat = new MeshStandardMaterial({ color: 0x111418, roughness: 0.6 });
 const glassMat = new MeshStandardMaterial({
@@ -237,6 +239,8 @@ export function createControlRoom(col: Collision): ControlRoom {
   sign.position.set(minX - 0.2, 2.7, (doorZ0 + doorZ1) / 2);
   sign.rotation.y = -Math.PI / 2;
   object.add(sign);
+  dressFacade({ object, minX, maxX, minZ, maxZ, doorZ0, doorZ1, door: 'west', roofY: 3.36 });
+  const tier = detectTier();
 
   const dcsCanvas = document.createElement('canvas');
   dcsCanvas.width = 1024;
@@ -274,13 +278,20 @@ export function createControlRoom(col: Collision): ControlRoom {
       if (mesh.isMesh) mesh.castShadow = false;
     });
     object.add(person.root);
-    const seat = new Mesh(new RoundedBoxGeometry(0.55, 0.08, 0.55, 1, 0.02), chairMat);
-    seat.position.set(11.55, 0.48, z);
-    const back = new Mesh(new RoundedBoxGeometry(0.1, 0.55, 0.5, 1, 0.02), chairMat);
-    back.position.set(11.25, 0.85, z);
-    const post = new Mesh(new CylinderGeometry(0.05, 0.05, 0.4, 8), chairMat);
-    post.position.set(11.55, 0.24, z);
+    const seat = new Mesh(new RoundedBoxGeometry(0.52, 0.07, 0.52, 2, 0.02), chairMat);
+    seat.position.set(11.35, 0.5, z);
+    const back = new Mesh(new RoundedBoxGeometry(0.08, 0.55, 0.48, 2, 0.02), chairMat);
+    back.position.set(11.08, 0.82, z);
+    const post = new Mesh(new CylinderGeometry(0.04, 0.04, 0.42, 8), chairMat);
+    post.position.set(11.35, 0.26, z);
     object.add(seat, back, post);
+    if (tier !== 'bas') {
+      for (const side of [-0.24, 0.24]) {
+        const arm = new Mesh(new RoundedBoxGeometry(0.28, 0.04, 0.06, 1, 0.01), chairMat);
+        arm.position.set(11.28, 0.66, z + side);
+        object.add(arm);
+      }
+    }
     col.addCyl(11.6, z, 0.28, 0, 1.2);
     return person;
   });
@@ -306,8 +317,26 @@ export function createControlRoom(col: Collision): ControlRoom {
     mouse.position.set(13.4, 0.79, z + 0.2);
     const phone = new Mesh(new RoundedBoxGeometry(0.08, 0.04, 0.16, 1, 0.005), trim);
     phone.position.set(13.2, 0.8, z + 0.45);
-    object.add(keys, mouse, phone);
+    const paper = new Mesh(new RoundedBoxGeometry(0.18, 0.008, 0.24, 1, 0.002), new MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.9 }));
+    paper.position.set(13.22, 0.8, z + 0.35);
+    paper.rotation.y = 0.3;
+    const mug = new Mesh(new CylinderGeometry(0.035, 0.03, 0.07, 8), trim);
+    mug.position.set(13.15, 0.84, z - 0.42);
+    object.add(keys, mouse, phone, paper, mug);
     col.addBox(13.1, 13.9, 0, 0.8, z - 0.75, z + 0.75);
+  }
+  if (tier !== 'bas') {
+    for (const z of [73.2, 84.6]) {
+      const cab = new Mesh(new RoundedBoxGeometry(0.55, 1.15, 1.1, 1, 0.02), deskMat);
+      cab.position.set(20.8, 0.6, z);
+      object.add(cab);
+      col.addBox(20.4, 21.2, 0, 1.2, z - 0.55, z + 0.55);
+    }
+    for (let z = 73; z <= 85; z += 1.6) {
+      const tile = new Mesh(new RoundedBoxGeometry(maxX - minX - 1.2, 0.03, 0.04, 1, 0.005), trim);
+      tile.position.set((minX + maxX) / 2, 2.82, z);
+      object.add(tile);
+    }
   }
 
   const lamps: Array<[number, number, number, number]> = [
