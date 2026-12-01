@@ -6,7 +6,7 @@ const chrome = process.env.CHROME || '/opt/google/chrome/chrome';
 const origin = process.env.GAME_URL || 'http://127.0.0.1:4731';
 const out = process.argv[2] || '/workspace/captures-sdc';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const browser = await puppeteer.launch({
+const browser = await puppeteer.launch({ protocolTimeout: 900000,
   executablePath: chrome, headless: true,
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl',
     '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=1280,720'],
@@ -48,7 +48,7 @@ try {
   await api(() => window.__nordchim.setStick(0.8, 1, false));
   await page.waitForFunction(() => { const c = window.__nordchim.cars()[0]; return c.yaw < 1.9 && c.speed > 3; }, { timeout: 400000 });
   await api(() => window.__nordchim.setStick(0, 1, false));
-  await page.waitForFunction(() => window.__nordchim.cars()[0].speed > 9, { timeout: 400000 });
+  await page.waitForFunction(() => window.__nordchim.cars()[0].speed > 5, { timeout: 400000 });
   await wait(1500);
   await shot('trajet-en-voiture');
   const mid = await api(() => window.__nordchim.cars()[0]);
