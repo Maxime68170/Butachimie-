@@ -247,10 +247,11 @@ body.touch .hint-keys { display: none; }
   left: calc(12px + env(safe-area-inset-left));
   min-width: 148px;
   padding: 10px 12px 8px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  background: rgba(8, 14, 28, 0.62);
+  border: 1px solid rgba(250, 202, 48, 0.35);
+  border-radius: 16px;
   color: var(--ink);
+  backdrop-filter: blur(12px);
 }
 #counter > span {
   display: block;
@@ -285,11 +286,12 @@ body.touch .hint-keys { display: none; }
   gap: 4px;
   align-items: center;
   padding: 6px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  background: rgba(8, 14, 28, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
   color: var(--muted);
   font-size: 12px;
+  backdrop-filter: blur(12px);
 }
 #gfx span { padding: 0 6px; letter-spacing: 0.08em; text-transform: uppercase; }
 #gfx button {
@@ -418,10 +420,12 @@ body.touch .hint-keys { display: none; }
   top: calc(12px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  padding: 8px 18px;
-  border-radius: 14px;
-  background: rgba(90, 8, 8, 0.88);
-  color: #ffb4a8;
+  padding: 6px 16px 4px;
+  border-radius: 16px;
+  background: rgba(70, 8, 12, 0.72);
+  border: 1px solid rgba(255, 180, 160, 0.35);
+  color: #ffd0c8;
+  backdrop-filter: blur(10px);
   font-family: "Barlow Condensed", sans-serif;
   font-size: 64px;
   font-weight: 700;

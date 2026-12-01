@@ -29,15 +29,20 @@ const RUN_SPEED = 12.4;
 let template: Group | null = null;
 let clips: AnimationClip[] = [];
 
-const helmetMat = new MeshStandardMaterial({ color: 0xf7f8f6, roughness: 0.18, metalness: 0.22 });
+const helmetMat = new MeshStandardMaterial({
+  color: 0xf4f7f8,
+  roughness: 0.12,
+  metalness: 0.62,
+  envMapIntensity: 1.15,
+});
 const muffMat = new MeshStandardMaterial({ color: 0xe36f14, roughness: 0.5, metalness: 0.05 });
 const muffBand = new MeshStandardMaterial({ color: 0x141618, roughness: 0.35, metalness: 0.25 });
 const glassMat = new MeshStandardMaterial({
   color: 0xd5e8f2,
   transparent: true,
   opacity: 0.22,
-  roughness: 0.04,
-  metalness: 0.05,
+  roughness: 0.02,
+  metalness: 0.18,
   depthWrite: false,
 });
 const frameMat = new MeshStandardMaterial({ color: 0x2a2e32, roughness: 0.35, metalness: 0.4 });
@@ -235,7 +240,7 @@ function dressMaterial(mesh: SkinnedMesh): void {
     metalness: 0.02,
   });
   const detail = detectTier() === 'bas' ? 0 : 1;
-  material.customProgramCacheKey = () => `jeff-worker-v8-${detail}`;
+  material.customProgramCacheKey = () => `jeff-worker-v9-${detail}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uJeffDetail = { value: detail };
     shader.vertexShader = shader.vertexShader
@@ -276,7 +281,7 @@ function dressMaterial(mesh: SkinnedMesh): void {
          if (vJeffPart > 0.5) {
            float weave = 1.0;
            if (uJeffDetail > 0.5 && vJeffPart < 2.5) {
-             weave = 0.985 + 0.015 * sin(vJeffPos.x * 240.0) * sin(vJeffPos.y * 240.0);
+             weave = 0.94 + 0.06 * sin(vJeffPos.x * 180.0) * sin(vJeffPos.y * 180.0);
            }
            diffuseColor.rgb = vJeffColor * weave;
          }`,
