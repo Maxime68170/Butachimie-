@@ -1,7 +1,9 @@
 export type Hud = {
   setReady: () => void;
   showError: (message: string) => void;
-  onPlay: (cb: () => void) => void;
+  onMode: (cb: (mode: 'free' | 'mission') => void) => void;
+  onMenu: (cb: () => void) => void;
+  showTitle: () => void;
   begin: (touch: boolean) => void;
   setCount: (n: number, total: number) => void;
   toast: (text: string) => void;
@@ -34,7 +36,8 @@ function must<T extends HTMLElement>(id: string): T {
 export function createHud(): Hud {
   const boot = must<HTMLElement>('boot');
   const title = must<HTMLElement>('title');
-  const play = must<HTMLButtonElement>('play');
+  const playMission = must<HTMLButtonElement>('mode-mission');
+  const playFree = must<HTMLButtonElement>('mode-free');
   const hud = must<HTMLElement>('hud');
   const count = must<HTMLElement>('count');
   const total = must<HTMLElement>('total');
@@ -72,8 +75,18 @@ export function createHud(): Hud {
       const text = boot.querySelector('p');
       if (text) text.textContent = message;
     },
-    onPlay(cb) {
-      play.addEventListener('click', cb);
+    onMode(cb) {
+      playMission.addEventListener('click', () => cb('mission'));
+      playFree.addEventListener('click', () => cb('free'));
+    },
+    onMenu(cb) {
+      must<HTMLButtonElement>('menu-win').addEventListener('click', cb);
+      must<HTMLButtonElement>('menu-fail').addEventListener('click', cb);
+    },
+    showTitle() {
+      title.hidden = false;
+      hud.hidden = true;
+      document.body.classList.remove('playing', 'free');
     },
     begin(touch: boolean) {
       title.hidden = true;

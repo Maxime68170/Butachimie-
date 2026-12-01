@@ -100,15 +100,23 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
     let dx = e.clientX - p.ox;
     let dy = e.clientY - p.oy;
     const mag = Math.hypot(dx, dy);
-    if (mag > r) {
-      dx = (dx / mag) * r;
-      dy = (dy / mag) * r;
+    const clamped = Math.min(mag, r);
+    const ndx = mag > 0 ? (dx / mag) * clamped : 0;
+    const ndy = mag > 0 ? (dy / mag) * clamped : 0;
+    const raw = clamped / r;
+    const dead = 0.16;
+    if (raw < dead) {
+      stick.x = 0;
+      stick.y = 0;
+      stick.mag = 0;
+    } else {
+      const scaled = (raw - dead) / (1 - dead);
+      stick.x = (ndx / r) * (scaled / Math.max(raw, 0.001));
+      stick.y = (-ndy / r) * (scaled / Math.max(raw, 0.001));
+      stick.mag = scaled;
     }
-    stick.x = dx / r;
-    stick.y = -dy / r;
-    stick.mag = Math.min(1, mag / r);
     stick.active = true;
-    placeJoystick(p.ox, p.oy, dx, dy);
+    placeJoystick(p.ox, p.oy, ndx, ndy);
   }
 
   function onUp(e: PointerEvent): void {

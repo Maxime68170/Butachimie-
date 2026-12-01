@@ -107,13 +107,16 @@ export function buildWorld(): World {
 
   function rail(x0: number, z0: number, x1: number, z1: number, y: number) {
     batch.beam(mats.lineYellow, x0, y + 1.05, z0, x1, y + 1.05, z1, 0.05, 0.05, 'none');
+    const alongX = Math.abs(x1 - x0) >= Math.abs(z1 - z0);
+    const end = 0.06;
+    const side = 0.32;
     col.addBox(
-      Math.min(x0, x1) - 0.07,
-      Math.max(x0, x1) + 0.07,
-      y,
-      y + 1.45,
-      Math.min(z0, z1) - 0.07,
-      Math.max(z0, z1) + 0.07,
+      Math.min(x0, x1) - (alongX ? end : side),
+      Math.max(x0, x1) + (alongX ? end : side),
+      y + 0.5,
+      y + 1.25,
+      Math.min(z0, z1) - (alongX ? side : end),
+      Math.max(z0, z1) + (alongX ? side : end),
     );
   }
 
@@ -148,13 +151,36 @@ export function buildWorld(): World {
     const span = sign * TREAD * steps;
     const topX = alongX ? x + span : x;
     const topZ = alongX ? z : z + span;
-    const side = width / 2 - 0.04;
+    const side = width / 2 - 0.02;
     for (const sideSign of [-1, 1]) {
       const x0 = alongX ? x : x + sideSign * side;
       const z0 = alongX ? z + sideSign * side : z;
       const x1 = alongX ? topX : x + sideSign * side;
       const z1 = alongX ? z + sideSign * side : topZ;
       batch.beam(mats.lineYellow, x0, y + 0.95, z0, x1, topY + 0.95, z1, 0.045, 0.045, 'none');
+      const inner = side - 0.02;
+      const outer = side + 0.16;
+      const lo = Math.min(inner, outer);
+      const hi = Math.max(inner, outer);
+      if (alongX) {
+        col.addBox(
+          Math.min(x, topX) - 0.04,
+          Math.max(x, topX) + 0.04,
+          y + 0.42,
+          topY + 1.15,
+          Math.min(z + sideSign * lo, z + sideSign * hi),
+          Math.max(z + sideSign * lo, z + sideSign * hi),
+        );
+      } else {
+        col.addBox(
+          Math.min(x + sideSign * lo, x + sideSign * hi),
+          Math.max(x + sideSign * lo, x + sideSign * hi),
+          y + 0.42,
+          topY + 1.15,
+          Math.min(z, topZ) - 0.04,
+          Math.max(z, topZ) + 0.04,
+        );
+      }
       for (let i = 0; i <= steps; i += 5) {
         const a = sign * TREAD * i;
         const px = alongX ? x + a : x + sideSign * side;
@@ -303,8 +329,8 @@ export function buildWorld(): World {
   const platY = 12;
   slab(-68.6, -59.2, -60.6, -51.4, platY);
   rail(-68.6, -60.6, -59.2, -60.6, platY);
-  rail(-68.6, -51.4, -65.2, -51.4, platY);
-  rail(-62.8, -51.4, -59.2, -51.4, platY);
+  rail(-68.6, -51.4, -64.9, -51.4, platY);
+  rail(-63.1, -51.4, -59.2, -51.4, platY);
   rail(-68.6, -60.6, -68.6, -51.4, platY);
   rail(-59.2, -60.6, -59.2, -51.4, platY);
   const upSteps = Math.ceil((platY - deckY) / RISE);
@@ -381,6 +407,11 @@ export function buildWorld(): World {
   }
   const coolY = 3;
   slab(towerA.x - 8.6, towerA.x + 8.6, towerA.z - 8.6, towerA.z + 8.6, coolY, mats.steelDark, 0.12);
+  rail(towerA.x - 8.6, towerA.z - 8.6, towerA.x + 8.6, towerA.z - 8.6, coolY);
+  rail(towerA.x - 8.6, towerA.z - 8.6, towerA.x - 8.6, towerA.z + 8.6, coolY);
+  rail(towerA.x + 8.6, towerA.z - 8.6, towerA.x + 8.6, towerA.z + 8.6, coolY);
+  rail(towerA.x - 8.6, towerA.z + 8.6, towerA.x - 0.9, towerA.z + 8.6, coolY);
+  rail(towerA.x + 0.9, towerA.z + 8.6, towerA.x + 8.6, towerA.z + 8.6, coolY);
   const coolSteps = Math.ceil(coolY / RISE);
   stairs('nz', towerA.x, 0, towerA.z + 8.6 + coolSteps * TREAD, coolSteps, 1.3);
   const water = (x: number, z: number, w: number, d: number) => {
@@ -551,16 +582,16 @@ export function buildWorld(): World {
   batch.build(group);
   group.add(processLights);
   const valves: Array<[string, number, number, number]> = [
-    ['v1', -14, 0, 58],
-    ['v2', 16, 0, 48],
-    ['v3', -6, 0, 8],
-    ['v4', -36, 0, -16],
-    ['v5', 22, 0, -16],
-    ['v6', 52, 0, -18],
-    ['v7', -28, 0, -42],
-    ['v8', 74, 0, 6],
-    ['v9', 40, 0, 58],
-    ['v10', -78, 0, 28],
+    ['v1', 17.2, 0, 84.4],
+    ['v2', -13.2, 0, 75.8],
+    ['v3', 26, 0, -48],
+    ['v4', 76, 0, -30],
+    ['v5', 50, 0, -70],
+    ['v6', -40, 6.5, -26],
+    ['v7', 8, 6.5, -26],
+    ['v8', -64, 6.5, -34],
+    ['v9', -61.2, 12, -56.5],
+    ['v10', 86.2, 7.7, -33.8],
   ];
   for (const [id, x, y, z] of valves) cp(id, 'Vanne', x, y, z, 0);
   const checkpoints = createCheckpoints(checks);

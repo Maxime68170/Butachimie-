@@ -21,7 +21,7 @@ document.addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('keydown', (event) => {
   if (!document.body.classList.contains('playing') && (event.code === 'Enter' || event.code === 'Space')) {
     event.preventDefault();
-    document.getElementById('play')?.dispatchEvent(new MouseEvent('click'));
+    document.getElementById('mode-mission')?.dispatchEvent(new MouseEvent('click'));
   }
 });
 
@@ -33,15 +33,20 @@ async function boot(): Promise<void> {
   const audio = createAudio();
   try {
     const game = new Game(canvas as HTMLCanvasElement, hud, audio);
-    const start = () => {
+    const start = (mode: 'free' | 'mission') => {
       document.body.classList.add('playing');
+      document.body.classList.toggle('free', mode === 'free');
       audio.unlock();
-      game.start();
+      game.start(mode);
     };
-    hud.onPlay(start);
+    hud.onMode(start);
     hud.onReplay(() => game.replay());
+    hud.onMenu(() => {
+      document.body.classList.remove('playing', 'free');
+      game.toMenu();
+    });
     hud.setReady();
-    if (params.autostart) start();
+    if (params.autostart) start('mission');
   } catch (error) {
     console.error(error);
     hud.showError("Impossible de démarrer le rendu 3D sur cet appareil.");

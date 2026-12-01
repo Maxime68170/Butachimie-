@@ -173,18 +173,25 @@ function cage(batch: Batcher, x: number, z: number, h: number): void {
 }
 
 function stairs(batch: Batcher, col: Collision, x: number, z: number, h: number): void {
-  const steps = 8;
-  const rise = h / steps;
-  const tread = 0.32;
+  const rise = 0.18;
+  const steps = Math.max(4, Math.ceil(h / rise));
+  const tread = 0.3;
+  const half = 0.55;
   for (let i = 0; i < steps; i++) {
     const sz = z + i * tread;
-    batch.box(mats.concrete, x, rise * (i + 0.5), sz, 1.1, rise, tread, 'both');
-    col.addBox(x - 0.55, x + 0.55, 0, rise * (i + 1), sz - tread / 2, sz + tread / 2);
-    col.addFloor(x - 0.55, x + 0.55, sz - tread / 2, sz + tread / 2, rise * (i + 1));
+    const topY = rise * (i + 1);
+    batch.box(mats.concrete, x, topY - rise / 2, sz, half * 2, rise, tread, 'both');
+    col.addBox(x - half, x + half, topY - rise, topY, sz - tread / 2, sz + tread / 2);
+    col.addFloor(x - half, x + half, sz - tread / 2, sz + tread / 2, topY);
   }
   const top = z + steps * tread;
-  batch.beam(mats.lineYellow, x - 0.55, 1.05, z, x - 0.55, h + 1.05, top, 0.04, 0.04, 'none');
-  batch.beam(mats.lineYellow, x + 0.55, 1.05, z, x + 0.55, h + 1.05, top, 0.04, 0.04, 'none');
-  batch.box(blue, x, h / 2, z - 0.2, 0.1, h, 0.1, 'none');
-  batch.box(blue, x, h / 2, top + 0.2, 0.1, h, 0.1, 'none');
+  const topY = rise * steps;
+  for (const side of [-1, 1]) {
+    batch.beam(mats.lineYellow, x + side * half, 1.05, z, x + side * half, topY + 1.05, top, 0.04, 0.04, 'none');
+    const x0 = x + side * (half - 0.02);
+    const x1 = x + side * (half + 0.16);
+    col.addBox(Math.min(x0, x1), Math.max(x0, x1), 0.42, topY + 1.15, Math.min(z, top) - 0.04, Math.max(z, top) + 0.04);
+  }
+  batch.box(blue, x, topY / 2, z - 0.2, 0.1, topY, 0.1, 'none');
+  batch.box(blue, x, topY / 2, top + 0.2, 0.1, topY, 0.1, 'none');
 }

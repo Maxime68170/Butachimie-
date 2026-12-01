@@ -1,4 +1,4 @@
-const CACHE = 'butachimie-v2';
+const CACHE = 'butachimie-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());

@@ -1,6 +1,6 @@
 import type { Collision } from './collision';
 import type { FrameInput } from './input';
-import { dampAngle } from './math';
+import { damp, dampAngle } from './math';
 
 const GRAVITY = 20;
 const JUMP = 7.05;
@@ -72,15 +72,13 @@ export function createPlayer(x0: number, z0: number, yaw0: number, col: Collisio
     const running = input.run && mag > 0.2;
     player.running = running;
     const target = (running ? RUN : WALK) * mag;
-    const accel = (player.grounded ? 46 : 12) * dt;
-    const tx = nx * target;
-    const tz = nz * target;
-    player.vx += clampDelta(tx - player.vx, accel);
-    player.vz += clampDelta(tz - player.vz, accel);
+    const response = player.grounded ? (running ? 4.6 : 3.2) : 1.6;
     if (mag < 0.05) {
-      const drag = Math.max(0, 1 - 16 * dt);
-      player.vx *= drag;
-      player.vz *= drag;
+      player.vx = damp(player.vx, 0, 3.1, dt);
+      player.vz = damp(player.vz, 0, 3.1, dt);
+    } else {
+      player.vx = damp(player.vx, nx * target, response, dt);
+      player.vz = damp(player.vz, nz * target, response, dt);
     }
 
     if (jump) jumpBuffer = 0.14;
@@ -137,15 +135,11 @@ export function createPlayer(x0: number, z0: number, yaw0: number, col: Collisio
 
     if (player.speed > 0.45 && mag > 0.1) {
       const facing = Math.atan2(player.vx, player.vz);
-      player.yaw = dampAngle(player.yaw, facing, 16, dt);
+      player.yaw = dampAngle(player.yaw, facing, 5.5, dt);
     }
   }
 
   return player;
-}
-
-function clampDelta(delta: number, max: number): number {
-  return Math.max(-max, Math.min(max, delta));
 }
 
 function nudge(world: Collision, player: Player): void {

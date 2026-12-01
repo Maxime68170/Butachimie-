@@ -55,7 +55,7 @@ canvas {
 #boot.error p { color: #ffb4a2; }
 
 #ui { pointer-events: none; z-index: 5; }
-#title, #hud button, #jump, #act, #joystick, #briefing button { pointer-events: auto; }
+#title, #hud button, #jump, #act, #joystick, #briefing button, #sens { pointer-events: auto; }
 
 #title {
   position: absolute;
@@ -101,7 +101,8 @@ canvas {
   line-height: 0.85;
 }
 .pitch { margin: 10px 0 16px; font-size: 18px; line-height: 1.35; color: var(--ink); }
-#play, #replay {
+.modes { display: flex; flex-direction: column; gap: 8px; }
+#mode-mission, #mode-free, #replay, #replay-fail, .menu-back {
   width: 100%;
   min-height: 52px;
   border: 0;
@@ -109,10 +110,22 @@ canvas {
   background: var(--yellow);
   color: #1a1408;
   font: 700 18px/1 "Barlow Condensed", "Arial Narrow", sans-serif;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
-#play:active, #replay:active, #jump:active { transform: scale(0.98); }
+#mode-free, #done .menu-back {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+#fail .menu-back {
+  background: transparent;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  margin-top: 8px;
+}
+#mode-mission:active, #mode-free:active, #replay:active, #jump:active { transform: scale(0.98); }
+body.free #counter, body.free #timer { display: none; }
 .hint-keys, .hint-touch {
   margin: 12px 0 0;
   color: var(--muted);
@@ -182,6 +195,33 @@ body.touch .hint-keys { display: none; }
   font: inherit;
 }
 #gfx button[aria-pressed="true"] { background: var(--yellow); color: #142033; }
+#sens {
+  position: absolute;
+  top: calc(156px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  z-index: 5;
+}
+#sens span { letter-spacing: 0.08em; text-transform: uppercase; }
+#sens input {
+  width: 112px;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--yellow);
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  #sens { top: calc(148px + env(safe-area-inset-top)); }
+  #sens input { width: 92px; }
+}
 @keyframes pop { from { transform: scale(1.06); } to { transform: none; } }
 
 #clock {

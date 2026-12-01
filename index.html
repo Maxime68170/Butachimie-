@@ -32,7 +32,10 @@
           <img id="brand" src="/brand/logo-header.svg" alt="Butachimie" />
           <h1 id="hero-name">JEFF</h1>
           <p class="pitch">Il est là pour sauver l'entreprise.</p>
-          <button id="play" type="button">Jouer</button>
+          <div class="modes">
+            <button id="mode-mission" type="button">Mode mission</button>
+            <button id="mode-free" type="button">Mode libre</button>
+          </div>
           <p class="hint-keys">ZQSD ou WASD, Maj pour courir. La souris regarde autour, la caméra revient dans le dos. Espace pour sauter.</p>
           <p class="hint-touch">Joystick à gauche. Glisser à droite pour regarder autour : la caméra revient derrière vous. Bouton pour sauter.</p>
           <p class="values">Qualité · Sécurité · Environnement</p>
@@ -52,6 +55,10 @@
             <button type="button" data-tier="moyen">Moyen</button>
             <button type="button" data-tier="ultra">Ultra</button>
           </div>
+          <div id="sens" role="group" aria-label="Sensibilité">
+            <span>Sensibilité</span>
+            <input id="sens-range" type="range" min="12" max="100" value="32" />
+          </div>
           <div id="toast"></div>
           <p id="hint"></p>
           <div id="minimap"><canvas id="map" width="296" height="236"></canvas></div>
@@ -59,6 +66,7 @@
             <h2>Bravo Jeff, l'usine est sauvée !</h2>
             <p id="win-time">Temps restant : 0:00</p>
             <button id="replay" type="button">Rejouer</button>
+            <button id="menu-win" class="menu-back" type="button">Menu</button>
           </div>
           <div id="fail" hidden>
             <div class="fail-pivot">
@@ -67,6 +75,7 @@
             <h2>T'es viré !</h2>
             <p>L'usine a explosé</p>
             <button id="replay-fail" type="button">Rejouer</button>
+            <button id="menu-fail" class="menu-back" type="button">Menu</button>
           </div>
         </div>
         <div id="markers"></div>
@@ -77,7 +86,7 @@
           <div>
             <p class="eyebrow">Alerte procédé</p>
             <h2>L'HCN vient de s'arrêter !</h2>
-            <p>Mets en sécurité l'installation en trouvant les vannes à manœuvrer avant la fin du temps imparti pour sauver l'usine.</p>
+            <p>Mets en sécurité l'installation en trouvant les vannes à manœuvrer avant la fin du temps imparti pour sauver l'usine. 1 en salle de contrôle, 1 au labo, 8 dans l'atelier de fabrication.</p>
             <button id="brief-go" type="button">C'est parti</button>
           </div>
         </div>
