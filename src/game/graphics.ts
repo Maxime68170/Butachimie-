@@ -29,9 +29,11 @@ export type Tier = 'bas' | 'moyen' | 'ultra';
 const GRADE = {
   uniforms: {
     tDiffuse: new Uniform(null),
-    contrast: new Uniform(1.06),
-    saturation: new Uniform(1.08),
-    vignette: new Uniform(0.28),
+    contrast: new Uniform(1.1),
+    saturation: new Uniform(1.14),
+    vignette: new Uniform(0.36),
+    dof: new Uniform(0),
+    resolution: new Uniform(new Vector2(1280, 720)),
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -45,27 +47,47 @@ const GRADE = {
     uniform float contrast;
     uniform float saturation;
     uniform float vignette;
+    uniform float dof;
+    uniform vec2 resolution;
     varying vec2 vUv;
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
+      if (dof > 0.001) {
+        vec2 px = vec2(1.6, 1.6) / resolution;
+        vec3 soft = c;
+        soft += texture2D(tDiffuse, vUv + px * vec2(1.0, 0.0)).rgb;
+        soft += texture2D(tDiffuse, vUv - px * vec2(1.0, 0.0)).rgb;
+        soft += texture2D(tDiffuse, vUv + px * vec2(0.0, 1.0)).rgb;
+        soft += texture2D(tDiffuse, vUv - px * vec2(0.0, 1.0)).rgb;
+        soft /= 5.0;
+        float edge = smoothstep(0.22, 0.82, length(vUv - 0.5));
+        c = mix(c, soft, edge * dof);
+      }
       c = (c - 0.5) * contrast + 0.5;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, saturation);
-      float v = smoothstep(0.35, 1.15, length(vUv - 0.5));
-      c *= mix(1.0, 0.78, v * vignette);
+      float v = smoothstep(0.32, 1.05, length(vUv - 0.5));
+      c *= mix(1.0, 0.72, v * vignette);
       gl_FragColor = vec4(max(c, 0.0), 1.0);
     }
   `,
 };
 
+function canonTier(value: string | null): Tier | null {
+  if (value === 'bas' || value === 'moyen') return value;
+  if (value === 'ultra' || value === 'élevé' || value === 'eleve') return 'ultra';
+  return null;
+}
+
 export function detectTier(): Tier {
-  const forced = params.gfx;
-  if (forced === 'bas' || forced === 'moyen' || forced === 'ultra') return forced;
-  const saved = localStorage.getItem('butachimie-gfx');
-  if (saved === 'bas' || saved === 'moyen' || saved === 'ultra') return saved;
+  const forced = canonTier(params.gfx);
+  if (forced) return forced;
+  const saved = canonTier(localStorage.getItem('butachimie-gfx'));
+  if (saved) return saved;
   const cores = navigator.hardwareConcurrency || 4;
   const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
-  if (mobile || mem <= 4) return 'bas';
+  if (mobile) return 'moyen';
+  if (mem <= 4 || cores <= 4) return 'bas';
   if (cores >= 8 && mem >= 8) return 'ultra';
   return 'moyen';
 }
@@ -130,24 +152,24 @@ export function createGraphics(renderer: WebGLRenderer, scene: Scene, camera: Ca
         void focusY;
       };
       if (tier === 'ultra') {
-        sun.intensity = total * 0.7;
-        far.intensity = total * 0.3;
+        sun.intensity = total * 0.72;
+        far.intensity = total * 0.28;
         far.color.copy(sun.color);
         far.position.copy(sun.position);
         far.target.position.copy(sun.target.position);
         far.castShadow = true;
-        fit(sun, 18, 2048);
-        fit(far, 78, 2048);
+        fit(sun, 14, 2048);
+        fit(far, 52, 1024);
       } else if (tier === 'moyen') {
         sun.intensity = total;
         far.intensity = 0;
         far.castShadow = false;
-        fit(sun, 26, 2048);
+        fit(sun, 18, 1024);
       } else {
         sun.intensity = total;
         far.intensity = 0;
         far.castShadow = false;
-        fit(sun, 24, 1024);
+        fit(sun, 22, 512);
       }
     },
     render() {
@@ -159,22 +181,26 @@ export function createGraphics(renderer: WebGLRenderer, scene: Scene, camera: Ca
 
 function build(renderer: WebGLRenderer, scene: Scene, camera: Camera, tier: Tier): EffectComposer {
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = tier === 'bas' ? 1.02 : 1.08;
+  renderer.toneMappingExposure = tier === 'bas' ? 1.0 : tier === 'moyen' ? 1.06 : 1.12;
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
+  const w = renderer.domElement.width || 1280;
+  const h = renderer.domElement.height || 720;
   if (tier !== 'bas') {
-    const w = renderer.domElement.width || 1280;
-    const h = renderer.domElement.height || 720;
-    const gtao = new GTAOPass(scene, camera, Math.max(2, w >> (tier === 'ultra' ? 1 : 2)), Math.max(2, h >> (tier === 'ultra' ? 1 : 2)));
+    const div = tier === 'ultra' ? 1 : 2;
+    const gtao = new GTAOPass(scene, camera, Math.max(2, w >> div), Math.max(2, h >> div));
     gtao.output = GTAOPass.OUTPUT.Default;
-    gtao.blendIntensity = tier === 'ultra' ? 0.62 : 0.4;
-    gtao.updateGtaoMaterial({ radius: 0.48, thickness: 0.7, distanceExponent: 1 });
+    gtao.blendIntensity = tier === 'ultra' ? 0.7 : 0.38;
+    gtao.updateGtaoMaterial({ radius: tier === 'ultra' ? 0.55 : 0.36, thickness: 0.65, distanceExponent: 1 });
     composer.addPass(gtao);
-    const bloom = new UnrealBloomPass(new Vector2(w, h), tier === 'ultra' ? 0.16 : 0.08, 0.35, 0.88);
+    const bloom = new UnrealBloomPass(new Vector2(w, h), tier === 'ultra' ? 0.28 : 0.12, 0.42, 0.72);
     composer.addPass(bloom);
     composer.addPass(tier === 'ultra' ? new SMAAPass() : new FXAAPass());
   }
   const grade = new ShaderPass(new ShaderMaterial(GRADE));
+  const gradeUniforms = grade.uniforms as { dof: { value: number }; resolution: { value: Vector2 } };
+  gradeUniforms.dof.value = tier === 'ultra' ? 0.42 : 0;
+  gradeUniforms.resolution.value.set(w, h);
   composer.addPass(grade);
   composer.addPass(new OutputPass());
   return composer;
@@ -186,7 +212,7 @@ async function loadEnv(renderer: WebGLRenderer, scene: Scene): Promise<void> {
   const pmrem = new PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
   scene.environment = pmrem.fromEquirectangular(hdr).texture;
-  scene.environmentIntensity = 0.48;
+  scene.environmentIntensity = 0.62;
   hdr.dispose();
   pmrem.dispose();
 }

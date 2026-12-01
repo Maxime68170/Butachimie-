@@ -372,7 +372,11 @@ export class Game {
 
   private applyTierScale(tier: Tier): void {
     const dpr = window.devicePixelRatio || 1;
-    this.pr = tier === 'ultra' ? Math.min(dpr, 1.5) : tier === 'moyen' ? Math.min(dpr, 1.25) : Math.min(dpr, mobile ? 1 : 1.15);
+    this.pr = tier === 'ultra'
+      ? Math.min(dpr, mobile ? 1.25 : 1.5)
+      : tier === 'moyen'
+        ? Math.min(dpr, mobile ? 1.1 : 1.35)
+        : Math.min(dpr, mobile ? 0.85 : 1);
   }
 
   private bindGfx(): void {
