@@ -55,6 +55,15 @@ export const mats = {
   gravel: standard(0x7a7264, 0.96, 0),
   rock: standard(0x8a8176, 0.9, 0.04),
   rust: standard(0x8a4e32, 0.68, 0.18),
+  stainless: standard(0xd7dee6, 0.22, 0.92),
+  wet: new MeshStandardMaterial({
+    color: 0x1c242c,
+    roughness: 0.05,
+    metalness: 0.85,
+    transparent: true,
+    opacity: 0.62,
+    envMapIntensity: 1.15,
+  }),
   water: new MeshStandardMaterial({
     color: 0x1a6e78,
     roughness: 0.18,

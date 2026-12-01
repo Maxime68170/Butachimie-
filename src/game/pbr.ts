@@ -7,6 +7,7 @@ import {
   Texture,
   TextureLoader,
 } from 'three';
+import { mobile } from './params';
 import { mats } from './materials';
 
 type Set = { color?: Texture; normal: Texture; rough: Texture };
@@ -18,7 +19,7 @@ function load(url: string, color: boolean): Promise<Texture> {
     texture.wrapS = RepeatWrapping;
     texture.wrapT = RepeatWrapping;
     texture.colorSpace = color ? SRGBColorSpace : NoColorSpace;
-    texture.anisotropy = 8;
+    texture.anisotropy = mobile ? 4 : 8;
     return texture;
   });
 }
@@ -50,16 +51,20 @@ export async function loadSurfaces(): Promise<void> {
   prep(mats.rock, concrete, 0.22, 0.04, 0.12, 0xa79d90);
   prep(mats.terrain, grass, 0, 0, 0.15);
   mats.terrain.color.setHex(0xffffff);
-  prep(mats.steel, galv, 0.55, 0.82, 0.85, 0xd5dde4);
-  prep(mats.steelDark, galv, 0.4, 0.55, 0.45, 0x6a737c, false);
-  prep(mats.tank, paint, 0.35, 0.28, 0.4, 0xe8dcc8, false);
-  prep(mats.tankBlue, paint, 0.32, 0.42, 0.6, 0x12307a, false);
-  prep(mats.whitePaint, paint, 0.4, 0.28, 0.4, 0xf3f5f7, false);
+  prep(mats.steel, galv, 0.7, 0.9, 1.05, 0xe4ebf2);
+  prep(mats.steelDark, galv, 0.45, 0.62, 0.55, 0x6a737c, false);
+  prep(mats.stainless, galv, 1.1, 0.94, 1.2, 0xe7eef4);
+  prep(mats.tank, paint, 0.4, 0.22, 0.55, 0xe8dcc8, false);
+  prep(mats.tankBlue, paint, 0.38, 0.38, 0.75, 0x12307a, false);
+  prep(mats.whitePaint, paint, 0.55, 0.08, 0.28, 0xf4f1ea, false);
   prep(mats.navy, paint, 0.3, 0.2, 0.35, 0x001489, false);
   for (const mat of [mats.pipeOrange, mats.pipeGreen, mats.pipeYellow, mats.pipeBlue, mats.pipeWhite]) {
     prep(mat, paint, 0.8, 0.32, 0.5, mat.color.getHex(), false);
   }
-  prep(mats.rust, rust, 0.45, 0.22, 0.3);
+  prep(mats.rust, rust, 0.5, 0.35, 0.35);
+  mats.wet.envMapIntensity = 1.25;
+  mats.wet.roughness = 0.04;
+  mats.wet.metalness = 0.88;
   // Roughness maps are linear. Mark them so three does not gamma-decode them.
   for (const set of [asphalt, concrete, grass, paint, rust, galv]) {
     set.rough.colorSpace = LinearSRGBColorSpace;

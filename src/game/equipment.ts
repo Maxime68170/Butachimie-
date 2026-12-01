@@ -88,7 +88,7 @@ export function addReactor(kit: Kit, col: Collision, gear: GearPoint): void {
   const h = 11;
   const r = 3.15;
   kit.cyl(mats.tank, x, h / 2, z, r, h, 'y', true);
-  kit.cyl(mats.steel, x, h * 0.48, z, r + 0.38, h * 0.62, 'y', true);
+  kit.cyl(mats.stainless, x, h * 0.48, z, r + 0.38, h * 0.62, 'y', true);
   col.addCyl(x, z, r + 0.38, 0, h * 0.8);
   kit.box(mats.navy, x, h + 0.55, z, 1.8, 0.9, 1.8);
   kit.cyl(mats.steelDark, x, h * 0.55, z, 0.14, h * 0.85);
@@ -103,6 +103,8 @@ export function addColumn(kit: Kit, col: Collision, gear: GearPoint, height = 22
   const { x, z } = gear;
   const r = 1.55;
   kit.cyl(mats.whitePaint, x, height / 2, z, r, height, 'y', true);
+  kit.cyl(mats.stainless, x, 0.35, z, r + 0.18, 0.28, 'y', true);
+  kit.cyl(mats.stainless, x, height - 0.4, z, r + 0.22, 0.32, 'y', true);
   col.addCyl(x, z, r, 0, height);
   kit.cyl(mats.steel, x, height + 0.9, z + 1.6, 0.72, 4.2, 'x', true);
   kit.cyl(mats.pipeWhite, x, height + 0.35, z + 0.5, 0.16, 1.6);
