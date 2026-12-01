@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Nordchim" />
+    <meta name="theme-color" content="#0c1218" />
+    <meta name="description" content="Ronde d'inspection dans l'usine chimique Nordchim. Jeu 3D pour iPhone." />
+    <title>Nordchim — Ronde d'inspection</title>
+    <link rel="icon" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="c"></canvas>
+      <div id="boot">
+        <div>
+          <strong>NORDCHIM</strong>
+          <p>Chargement de l'usine…</p>
+        </div>
+      </div>
+      <div id="ui">
+        <section id="title">
+          <p class="eyebrow">Complexe pétrochimique</p>
+          <h1>NORDCHIM</h1>
+          <p class="lede">Ronde d'inspection</p>
+          <p class="desc">Parcourez l'usine, montez sur les passerelles et vérifiez les 12 points de contrôle.</p>
+          <button id="play" type="button">Jouer</button>
+          <p class="hint-keys">ZQSD ou WASD pour marcher, Maj pour courir, souris pour la caméra, Espace pour sauter.</p>
+          <p class="hint-touch">Joystick à gauche, glisser à droite pour la caméra, bouton pour sauter. Poussez le joystick à fond pour courir.</p>
+        </section>
+        <div id="hud" hidden>
+          <div id="counter">
+            <span>Contrôles</span>
+            <strong><b id="count">0</b><small>/<span id="total">12</span></small></strong>
+            <i id="bar"></i>
+          </div>
+          <div id="clock">16 h 33</div>
+          <div id="toast"></div>
+          <p id="hint"></p>
+          <div id="minimap"><canvas id="map" width="296" height="236"></canvas></div>
+          <div id="done" hidden>
+            <h2>Ronde terminée</h2>
+            <p>Les 12 points de contrôle ont été vérifiés.</p>
+            <button id="replay" type="button">Rejouer</button>
+          </div>
+        </div>
+        <div id="markers"></div>
+        <div id="joystick" hidden><div id="knob"></div></div>
+        <button id="jump" type="button" hidden>Saut</button>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,196 @@
+export type FrameInput = {
+  moveX: number;
+  moveY: number;
+  mag: number;
+  run: boolean;
+  jump: boolean;
+  lookX: number;
+  lookY: number;
+};
+
+type Stick = { x: number; y: number; mag: number; active: boolean };
+
+export type Input = {
+  enable: () => void;
+  disable: () => void;
+  read: () => FrameInput;
+  setVirtual: (stick: { x: number; y: number; run?: boolean } | null) => void;
+  pulseJump: () => void;
+};
+
+const KEY_FWD = new Set(['KeyW', 'ArrowUp']);
+const KEY_BACK = new Set(['KeyS', 'ArrowDown']);
+const KEY_LEFT = new Set(['KeyA', 'ArrowLeft']);
+const KEY_RIGHT = new Set(['KeyD', 'ArrowRight']);
+
+export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
+  let enabled = false;
+  const keys = new Set<string>();
+  let shift = false;
+  let jumpEdge = false;
+  let lookX = 0;
+  let lookY = 0;
+  let virtual: { x: number; y: number; run: boolean } | null = null;
+
+  const pointers = new Map<number, { zone: 'move' | 'look'; x: number; y: number; ox: number; oy: number }>();
+  const stick: Stick = { x: 0, y: 0, mag: 0, active: false };
+
+  const radius = () => (window.innerHeight < 430 ? 46 : 54);
+
+  function placeJoystick(clientX: number, clientY: number, dx: number, dy: number): void {
+    joystick.hidden = false;
+    joystick.style.left = `${clientX}px`;
+    joystick.style.top = `${clientY}px`;
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  }
+
+  function hideStick(): void {
+    stick.x = 0;
+    stick.y = 0;
+    stick.mag = 0;
+    stick.active = false;
+    knob.style.transform = 'translate(0px, 0px)';
+  }
+
+  function onDown(e: PointerEvent): void {
+    if (!enabled) return;
+    const target = e.target;
+    if (target instanceof Element && target.closest('#jump')) {
+      jumpEdge = true;
+      e.preventDefault();
+      return;
+    }
+    if (target instanceof Element && target.closest('#done, #title, button, a')) return;
+    e.preventDefault();
+    const left = e.clientX < window.innerWidth * 0.46;
+    const zone = left ? 'move' : 'look';
+    if (zone === 'move' && [...pointers.values()].some((p) => p.zone === 'move')) return;
+    pointers.set(e.pointerId, { zone, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY });
+    if (zone === 'move') {
+      stick.active = true;
+      placeJoystick(e.clientX, e.clientY, 0, 0);
+    }
+  }
+
+  function onMove(e: PointerEvent): void {
+    if (document.pointerLockElement) {
+      lookX += e.movementX;
+      lookY += e.movementY;
+      return;
+    }
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    e.preventDefault();
+    if (p.zone === 'look') {
+      lookX += e.clientX - p.x;
+      lookY += e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      return;
+    }
+    const r = radius();
+    let dx = e.clientX - p.ox;
+    let dy = e.clientY - p.oy;
+    const mag = Math.hypot(dx, dy);
+    if (mag > r) {
+      dx = (dx / mag) * r;
+      dy = (dy / mag) * r;
+    }
+    stick.x = dx / r;
+    stick.y = -dy / r;
+    stick.mag = Math.min(1, mag / r);
+    stick.active = true;
+    placeJoystick(p.ox, p.oy, dx, dy);
+  }
+
+  function onUp(e: PointerEvent): void {
+    const p = pointers.get(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (p?.zone === 'move') hideStick();
+  }
+
+  function onKey(e: KeyboardEvent, down: boolean): void {
+    if (!enabled) return;
+    if (KEY_FWD.has(e.code) || KEY_BACK.has(e.code) || KEY_LEFT.has(e.code) || KEY_RIGHT.has(e.code)) {
+      e.preventDefault();
+      if (down) keys.add(e.code);
+      else keys.delete(e.code);
+    }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') shift = down;
+    if (down && (e.code === 'Space' || e.code === 'KeyE')) {
+      e.preventDefault();
+      jumpEdge = true;
+    }
+  }
+
+  window.addEventListener('pointerdown', onDown, { capture: true });
+  window.addEventListener('pointermove', onMove, { capture: true });
+  window.addEventListener('pointerup', onUp, { capture: true });
+  window.addEventListener('pointercancel', onUp, { capture: true });
+  window.addEventListener('keydown', (e) => onKey(e, true));
+  window.addEventListener('keyup', (e) => onKey(e, false));
+  window.addEventListener('blur', () => {
+    keys.clear();
+    shift = false;
+    pointers.clear();
+    hideStick();
+  });
+
+  return {
+    enable() {
+      enabled = true;
+    },
+    disable() {
+      enabled = false;
+      keys.clear();
+      pointers.clear();
+      hideStick();
+    },
+    setVirtual(stickIn) {
+      virtual = stickIn ? { x: stickIn.x, y: stickIn.y, run: Boolean(stickIn.run) } : null;
+    },
+    pulseJump() {
+      jumpEdge = true;
+    },
+    read() {
+      let mx = 0;
+      let my = 0;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) my += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) my -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
+      let mag = Math.hypot(mx, my);
+      if (mag > 1) {
+        mx /= mag;
+        my /= mag;
+        mag = 1;
+      }
+      let run = shift;
+      if (stick.active && stick.mag > mag) {
+        mx = stick.x;
+        my = stick.y;
+        mag = stick.mag;
+        run = run || stick.mag > 0.82;
+      }
+      if (virtual) {
+        mx = virtual.x;
+        my = virtual.y;
+        mag = Math.min(1, Math.hypot(mx, my));
+        run = run || virtual.run;
+      }
+      const frame: FrameInput = {
+        moveX: mx,
+        moveY: my,
+        mag,
+        run,
+        jump: jumpEdge,
+        lookX,
+        lookY,
+      };
+      jumpEdge = false;
+      lookX = 0;
+      lookY = 0;
+      return frame;
+    },
+  };
+}

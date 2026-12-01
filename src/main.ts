@@ -1,0 +1,52 @@
+import './style.css';
+import '@fontsource/barlow/latin-400.css';
+import '@fontsource/barlow/latin-600.css';
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-700.css';
+import { createAudio } from './game/audio';
+import { Game } from './game/game';
+import { createHud } from './game/hud';
+import { params } from './game/params';
+
+const canvas = document.querySelector('canvas');
+if (!canvas) throw new Error('Canvas introuvable');
+
+document.addEventListener('touchmove', (event) => {
+  if (event.cancelable) event.preventDefault();
+}, { passive: false });
+document.addEventListener('contextmenu', (event) => event.preventDefault());
+window.addEventListener('keydown', (event) => {
+  if (!document.body.classList.contains('playing') && (event.code === 'Enter' || event.code === 'Space')) {
+    event.preventDefault();
+    document.getElementById('play')?.dispatchEvent(new MouseEvent('click'));
+  }
+});
+
+async function boot(): Promise<void> {
+  if (document.fonts) await document.fonts.ready;
+  const hud = createHud();
+  const audio = createAudio();
+  try {
+    const game = new Game(canvas as HTMLCanvasElement, hud, audio);
+    const start = () => {
+      document.body.classList.add('playing');
+      audio.unlock();
+      game.start();
+    };
+    hud.onPlay(start);
+    hud.onReplay(() => game.replay());
+    hud.setReady();
+    if (params.autostart) start();
+  } catch (error) {
+    console.error(error);
+    hud.showError("Impossible de démarrer le rendu 3D sur cet appareil.");
+  }
+}
+
+void boot();
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
