@@ -9,10 +9,10 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Nordchim" />
-    <meta name="theme-color" content="#0c1218" />
-    <meta name="description" content="Ronde d'inspection dans l'usine chimique Nordchim. Jeu 3D pour iPhone." />
-    <title>Nordchim — Ronde d'inspection</title>
+    <meta name="theme-color" content="#001489" />
+    <meta name="apple-mobile-web-app-title" content="Butachimie" />
+    <meta name="description" content="Ronde d'inspection à l'usine Butachimie de Chalampé, au bord du Rhin." />
+    <title>Butachimie — Ronde d'inspection</title>
     <link rel="icon" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -22,19 +22,20 @@
       <canvas id="c"></canvas>
       <div id="boot">
         <div>
-          <strong>NORDCHIM</strong>
-          <p>Chargement de l'usine…</p>
+          <img class="boot-logo" src="/brand/logo-footer.svg" alt="Butachimie" />
+          <p>Chargement de l'usine de Chalampé…</p>
         </div>
       </div>
       <div id="ui">
         <section id="title">
-          <p class="eyebrow">Complexe pétrochimique</p>
-          <h1>NORDCHIM</h1>
+          <p class="eyebrow">Usine de Chalampé · Bord du Rhin</p>
+          <img id="brand" src="/brand/logo-header.svg" alt="Butachimie" />
           <p class="lede">Ronde d'inspection</p>
-          <p class="desc">Parcourez l'usine, montez sur les passerelles et vérifiez les 12 points de contrôle.</p>
+          <p class="desc">Douze points de contrôle sur la plate-forme : adiponitrile et hexaméthylènediamine, pour le nylon 6.6.</p>
           <button id="play" type="button">Jouer</button>
           <p class="hint-keys">ZQSD ou WASD pour marcher, Maj pour courir, souris pour la caméra, Espace pour sauter.</p>
           <p class="hint-touch">Joystick à gauche, glisser à droite pour la caméra, bouton pour sauter. Poussez le joystick à fond pour courir.</p>
+          <p class="values">Qualité · Sécurité · Environnement</p>
         </section>
         <div id="hud" hidden>
           <div id="counter">

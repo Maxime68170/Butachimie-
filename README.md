@@ -1,6 +1,6 @@
-# Nordchim — Ronde d'inspection
+# Butachimie — Ronde d'inspection
 
-Jeu 3D dans le navigateur : un ouvrier parcourt librement une usine chimique, grimpe sur les passerelles et vérifie des points de contrôle. Pensé d'abord pour l'iPhone (Safari, ajout à l'écran d'accueil), sans application native.
+Jeu 3D dans le navigateur : un ouvrier parcourt librement l'usine Butachimie de Chalampé, au bord du Rhin, grimpe sur les passerelles et vérifie des points de contrôle. L'usine produit l'adiponitrile et l'hexaméthylènediamine, intermédiaires du nylon 6.6. Pensé d'abord pour l'iPhone (Safari, ajout à l'écran d'accueil), sans application native. Usage personnel.
 
 ## Lancer en local
 
@@ -43,7 +43,7 @@ En ligne de commande, depuis le dossier du projet : `npx vercel`.
 2. Tourner l'iPhone en **paysage** : c'est le format le plus confortable. Le portrait reste jouable.
 3. Toucher le bouton **Partager** (carré avec une flèche).
 4. Choisir **Sur l'écran d'accueil**.
-5. Confirmer. L'icône **Nordchim** ouvre le jeu en plein écran, sans la barre de Safari.
+5. Confirmer. L'icône **Butachimie** ouvre le jeu en plein écran, sans la barre de Safari.
 
 Le site est une PWA : manifeste, icône Apple, `viewport-fit=cover` et marges pour l'encoche. Une fois visité en HTTPS, une partie des fichiers est gardée pour un relancement hors ligne.
 

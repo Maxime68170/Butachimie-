@@ -2,7 +2,8 @@
   color-scheme: dark;
   --ink: #f4f1ea;
   --muted: #b7c0c8;
-  --yellow: #e2b31c;
+  --yellow: #faca30;
+  --navy: #001489;
   --panel: rgba(8, 12, 18, 0.78);
   --line: rgba(255, 255, 255, 0.16);
   font-family: "Barlow", "Avenir Next", "Segoe UI", sans-serif;
@@ -17,7 +18,7 @@ html, body, #app {
   overflow: hidden;
   position: fixed;
   inset: 0;
-  background: #0c1218;
+  background: #001489;
   touch-action: none;
   overscroll-behavior: none;
   -webkit-user-select: none;
@@ -39,7 +40,7 @@ canvas {
   z-index: 20;
   display: grid;
   place-items: center;
-  background: #0c1218;
+  background: #001489;
   color: var(--ink);
   transition: opacity 0.35s ease;
 }
@@ -79,14 +80,17 @@ canvas {
   font-size: 12px;
   font-weight: 600;
 }
-h1 {
-  margin: 4px 0 0;
-  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
-  font-size: clamp(46px, 8vh, 72px);
-  letter-spacing: 0.12em;
-  line-height: 0.9;
-  font-weight: 700;
+#brand {
+  display: block;
+  background: #fff;
+  border-radius: 8px;
+  height: 42px;
+  width: auto;
+  margin: 12px 0 4px;
+  padding: 8px 12px;
 }
+.boot-logo { width: 120px; height: auto; display: block; margin: 0 auto 8px; }
+.values { margin: 10px 0 0; color: var(--yellow); letter-spacing: 0.12em; text-transform: uppercase; font-size: 12px; }
 .lede { margin-top: 6px; }
 .desc { margin: 12px 0 16px; color: var(--muted); line-height: 1.4; }
 #play, #replay {

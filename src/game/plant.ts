@@ -321,7 +321,7 @@ export function buildWorld(): World {
     batch.cyl(mats.tankBlue, tank.x, tank.h * 0.62, tank.z, tank.r + 0.05, 0.7, 14, 'none');
     batch.cyl(mats.steel, tank.x, tank.h + 0.25, tank.z, 0.5, 0.5, 8, 'none');
     col.addCyl(tank.x, tank.z, tank.r, 0, tank.h);
-    mark(tank.x - tank.r - 0.05, tank.h * 0.45, tank.z, -Math.PI / 2, 2.6, 0.66);
+    mark(tank.x - tank.r - 0.05, tank.h * 0.45, tank.z, -Math.PI / 2, 3.6, 0.48);
   }
   col.addBox(30, 34.2, 0, 0.9, -74, -20);
   col.addBox(34, 96, 0, 0.9, -74, -70.2);
@@ -412,7 +412,7 @@ export function buildWorld(): World {
   const bz0 = 44;
   const bz1 = 64;
   const bh = 7.4;
-  batch.box(mats.concreteDark, (bx0 + bx1) / 2, bh / 2, (bz0 + bz1) / 2, bx1 - bx0, bh, bz1 - bz0, 'both');
+  batch.box(mats.navy, (bx0 + bx1) / 2, bh / 2, (bz0 + bz1) / 2, bx1 - bx0, bh, bz1 - bz0, 'both');
   col.addBox(bx0, bx1, 0, bh, bz0, bz1);
   slab(bx0, -45.4, bz0, bz1, bh, mats.concrete, 0.16);
   plane(windows, bx1 + 0.08, 3.7, (bz0 + bz1) / 2, bz1 - bz0 - 1, 5.4, -Math.PI / 2);
@@ -462,7 +462,7 @@ export function buildWorld(): World {
       batch.cyl(mats.rubber, x + 1.15, 0.48, z + wz, 0.42, 0.28, 8, 'none', 'x');
     }
     col.addBox(x - 1.4, x + 1.4, 0, 2.6, z - 3.6, z + 3.8);
-    mark(x - 1.25, 2.05, z + 1.1, -Math.PI / 2, 1.8, 0.45);
+    mark(x - 1.25, 2.05, z + 1.1, -Math.PI / 2, 2.4, 0.32);
   };
   truck(30, 63, 0);
   truck(54, 63, 1);

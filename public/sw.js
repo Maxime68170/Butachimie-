@@ -1,4 +1,4 @@
-const CACHE = 'nordchim-v1';
+const CACHE = 'butachimie-v1';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());

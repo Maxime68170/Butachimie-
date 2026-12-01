@@ -4,6 +4,7 @@ import '@fontsource/barlow/latin-600.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import { createAudio } from './game/audio';
+import { loadLogo } from './game/brand';
 import { Game } from './game/game';
 import { createHud } from './game/hud';
 import { params } from './game/params';
@@ -24,6 +25,7 @@ window.addEventListener('keydown', (event) => {
 
 async function boot(): Promise<void> {
   if (document.fonts) await document.fonts.ready;
+  await loadLogo();
   const hud = createHud();
   const audio = createAudio();
   try {

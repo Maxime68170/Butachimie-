@@ -1,4 +1,7 @@
 import { deflateSync } from 'node:zlib';
+
+console.error('Les icônes de public/ sont le logo Butachimie. Ce script ne les régénère plus.');
+process.exit(0);
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

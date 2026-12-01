@@ -1,15 +1,15 @@
 {
   "id": "/",
-  "name": "Nordchim — Ronde d'inspection",
-  "short_name": "Nordchim",
+  "name": "Butachimie — Ronde d'inspection",
+  "short_name": "Butachimie",
   "description": "Ronde d'inspection dans une usine chimique. Jeu 3D jouable dans le navigateur.",
   "lang": "fr",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
   "orientation": "any",
-  "background_color": "#0c1218",
-  "theme_color": "#0c1218",
+  "background_color": "#001489",
+  "theme_color": "#001489",
   "icons": [
     {
       "src": "/icon-192.png",

@@ -9,6 +9,7 @@ import {
   type Material,
   type Texture,
 } from 'three';
+import { brandLogo, NAVY, YELLOW } from './brand';
 
 function standard(color: number, roughness: number, metalness: number): MeshStandardMaterial {
   return new MeshStandardMaterial({ color, roughness, metalness });
@@ -34,11 +35,12 @@ export const mats = {
   concreteDark: standard(0x7d868e, 0.94, 0.02),
   asphalt: standard(0x3a3f46, 0.96, 0.02),
   lineWhite: standard(0xe7e8ea, 0.55, 0.02),
-  lineYellow: standard(0xe2b31c, 0.5, 0.04),
+  lineYellow: standard(0xfaca30, 0.48, 0.05),
   steel: standard(0xb7c0c7, 0.36, 0.62),
   steelDark: standard(0x5c656e, 0.48, 0.4),
   tank: standard(0xe6e2d8, 0.4, 0.22),
-  tankBlue: standard(0x1e4d86, 0.4, 0.25),
+  tankBlue: standard(0x001489, 0.42, 0.22),
+  navy: standard(0x001489, 0.58, 0.06),
   pipeOrange: standard(0xd4651a, 0.46, 0.18),
   pipeGreen: standard(0x2c7a45, 0.46, 0.14),
   pipeYellow: standard(0xd4b02a, 0.44, 0.16),
@@ -209,17 +211,55 @@ function panel(
   });
 }
 
+function gateSign(logo: HTMLImageElement): CanvasTexture {
+  const w = 1600;
+  const h = 300;
+  return canvasTex(w, h, (ctx) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = YELLOW;
+    ctx.fillRect(0, 0, w, 14);
+    ctx.fillRect(0, h - 14, w, 14);
+    ctx.fillStyle = NAVY;
+    ctx.fillRect(0, 14, 16, h - 28);
+    const lh = 118;
+    const lw = lh * (logo.naturalWidth / logo.naturalHeight);
+    ctx.drawImage(logo, 40, (h - lh) / 2, lw, lh);
+    const x = 40 + lw + 56;
+    ctx.fillStyle = NAVY;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 54px "Barlow Condensed", "Arial Narrow", sans-serif';
+    ctx.fillText('USINE DE CHALAMPÉ', x, h * 0.4);
+    ctx.font = '600 30px "Barlow Condensed", "Arial Narrow", sans-serif';
+    ctx.fillText('BORD DU RHIN  ·  ADIPONITRILE & HMD', x, h * 0.62);
+  });
+}
+
+function logoPlate(logo: HTMLImageElement): CanvasTexture {
+  const w = 1024;
+  const h = 160;
+  return canvasTex(w, h, (ctx) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    const lh = 96;
+    const lw = lh * (logo.naturalWidth / logo.naturalHeight);
+    ctx.drawImage(logo, 28, (h - lh) / 2, lw, lh);
+  });
+}
+
 export function signTextures(): SignTextures {
+  const logo = brandLogo();
   return {
-    gate: panel(1024, 280, '#12181f', '#e2b31c', 'NORDCHIM', 'COMPLEXE PÉTROCHIMIQUE'),
-    control: panel(768, 220, '#16324f', '#8ec8ff', 'SALLE DE CONTRÔLE'),
-    danger: panel(640, 280, '#8d2d12', '#ffd15a', 'DANGER', 'GAZ INFLAMMABLE'),
-    epi: panel(640, 240, '#1d3f86', '#ffd15a', 'PORT DU CASQUE', 'OBLIGATOIRE'),
-    atex: panel(520, 200, '#111111', '#e2b31c', 'ZONE ATEX'),
+    gate: gateSign(logo),
+    control: panel(768, 220, NAVY, YELLOW, 'SALLE DE CONTRÔLE', 'CHALAMPÉ'),
+    danger: panel(640, 280, NAVY, YELLOW, 'SÉCURITÉ', 'HOMMES ET PROCÉDÉS'),
+    epi: panel(640, 240, NAVY, YELLOW, 'PORT DES EPI', 'CASQUE OBLIGATOIRE'),
+    atex: panel(520, 200, '#111111', YELLOW, 'ZONE ATEX'),
     smoke: panel(640, 220, '#5a1212', '#ffffff', 'DÉFENSE DE FUMER'),
-    flare: panel(640, 240, '#3a220c', '#ffb15a', 'TORCHÈRE', 'ACCÈS RÉGLEMENTÉ'),
-    dock: panel(640, 200, '#1e3344', '#e2b31c', 'QUAI DE CHARGEMENT'),
-    logo: panel(512, 128, '#1e4d86', '#f4f1ea', 'NORDCHIM'),
+    flare: panel(640, 240, '#3a220c', YELLOW, 'TORCHÈRE', 'ACCÈS RÉGLEMENTÉ'),
+    dock: panel(640, 220, NAVY, YELLOW, 'QUAI ADN · HMD', 'CHARGEMENT'),
+    logo: logoPlate(logo),
   };
 }
 
