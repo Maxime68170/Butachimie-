@@ -28,6 +28,12 @@ import { createTireFires } from './tirefire';
 export const GATE = { x: 7.38, z: 57.0 };
 const PILLAR = 4.1;
 
+/** The two burning tire piles of the picket (world coordinates). */
+export const FIRE_SPOTS = [
+  { x: GATE.x - 6.7, z: GATE.z + 3.6 },
+  { x: GATE.x + 6.6, z: GATE.z + 3.9 },
+];
+
 function tex(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void, repeat = false): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -240,10 +246,7 @@ export function createEntrance(batch: Batcher, col: Collision): Entrance {
   // ----- the picket and its tire fires
   const picket = createPicket(col, gx, gz);
   object.add(picket.object);
-  const fires = createTireFires(col, [
-    { x: gx - 6.7, z: gz + 3.6 },
-    { x: gx + 6.6, z: gz + 3.9 },
-  ]);
+  const fires = createTireFires(col, FIRE_SPOTS);
   object.add(fires.object);
 
   return {

@@ -13,7 +13,7 @@ import { Batcher } from './batcher';
 import { createCheckpoints, type CheckDef, type CheckpointSystem } from './checkpoints';
 import { createCollision, type Collision } from './collision';
 import { createControlRoom } from './controlroom';
-import { createEntrance } from './entrance';
+import { createEntrance, FIRE_SPOTS, GATE } from './entrance';
 import { addColumn, addFlash, addMixer, addReactor, Kit } from './equipment';
 import { createFx } from './fx';
 import {
@@ -42,6 +42,14 @@ export type World = {
   collision: Collision;
   checkpoints: CheckpointSystem;
   spots: { spawn: Spot; stair: Spot; wall: Spot };
+  /** Anchors for the local scenes (see life.ts). */
+  life: {
+    gate: { x: number; z: number };
+    fires: Array<{ x: number; z: number }>;
+    coffee: { x: number; z: number };
+    sleeper: { x: number; z: number };
+    operators: Array<{ x: number; z: number }>;
+  };
   update: (dt: number, night: number) => void;
   simulate: (dt: number, px: number, pz: number) => void;
 };
@@ -158,6 +166,13 @@ export function buildWorld(): World {
     group,
     collision: col,
     checkpoints,
+    life: {
+      gate: GATE,
+      fires: FIRE_SPOTS,
+      coffee: sdc.spots.coffee,
+      sleeper: sdc.spots.sleeper,
+      operators: sdc.spots.operators,
+    },
     spots: {
       spawn,
       stair: { x: (pit.minX + pit.maxX) / 2, y: 0, z: pit.maxZ + 2.4, yaw: Math.PI },

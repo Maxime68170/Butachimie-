@@ -1,5 +1,6 @@
 import { createBuffer, INTERP_DELAY, pushSample, sampleAt, type AnimName, type Sample } from '../../shared/interp.mjs';
 import { createCharacter } from './character';
+import { enhance, unpackLook, type EmoteName, type Extras } from './persona';
 import type { Group, Scene } from 'three';
 
 export type RemoteView = {
@@ -21,12 +22,18 @@ type Remote = {
   shown: RemoteView | null;
   setYaw: (yaw: number) => void;
   update: ReturnType<typeof createCharacter>['update'];
+  extras: Extras;
+  look: number;
 };
 
 const SPEED: Record<AnimName, number> = { idle: 0, walk: 6.2, run: 12.4 };
 
 export type Remotes = {
-  upsert: (id: string, name: string, pose: { x: number; y: number; z: number; yaw: number; anim: string; present: boolean }, time: number) => void;
+  upsert: (id: string, name: string, pose: { x: number; y: number; z: number; yaw: number; anim: string; present: boolean }, time: number, look?: number) => void;
+  setLook: (id: string, look: number) => void;
+  emote: (id: string, name: EmoteName) => void;
+  /** Last shown position of a remote, or null when not visible. */
+  where: (id: string) => RemoteView | null;
   remove: (id: string) => void;
   clear: () => void;
   step: (dt: number, playing: boolean, now: number) => void;
@@ -39,6 +46,7 @@ export function createRemotes(scene: Scene): Remotes {
 
   function spawn(id: string, name: string): Remote {
     const character = createCharacter();
+    const extras = enhance(character);
     character.root.visible = false;
     scene.add(character.root);
     const remote: Remote = {
@@ -50,6 +58,8 @@ export function createRemotes(scene: Scene): Remotes {
       shown: null,
       setYaw: character.setYaw,
       update: character.update,
+      extras,
+      look: 0,
     };
     map.set(id, remote);
     return remote;
@@ -60,9 +70,13 @@ export function createRemotes(scene: Scene): Remotes {
   }
 
   return {
-    upsert(id, name, pose, time) {
+    upsert(id, name, pose, time, look) {
       const remote = map.get(id) ?? spawn(id, name);
       remote.name = name || remote.name;
+      if (typeof look === 'number' && look !== remote.look) {
+        remote.look = look;
+        remote.extras.setLook(unpackLook(look));
+      }
       if (!pose.present) {
         remote.present = false;
         remote.buffer.length = 0;
@@ -79,6 +93,18 @@ export function createRemotes(scene: Scene): Remotes {
         yaw: pose.yaw,
         anim: animOf(pose.anim),
       });
+    },
+    setLook(id, look) {
+      const remote = map.get(id);
+      if (!remote || remote.look === look) return;
+      remote.look = look;
+      remote.extras.setLook(unpackLook(look));
+    },
+    emote(id, name) {
+      map.get(id)?.extras.emote(name);
+    },
+    where(id) {
+      return map.get(id)?.shown ?? null;
     },
     remove(id) {
       const remote = map.get(id);

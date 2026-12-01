@@ -136,7 +136,7 @@ export type Picket = {
 };
 
 /** Where the strikers stand, relative to the gate centre (x along the gate, z toward the outside). */
-const CREW = [
+export const CREW = [
   { x: -2.9, z: 4.0, scale: 1.06, pose: 'cheer' as const, flag: true, skin: 0, cloth: 0, yaw: 0.2 },
   { x: -3.9, z: 5.1, scale: 0.94, pose: 'idle' as const, flag: true, skin: 3, cloth: 1, yaw: 0.35 },
   { x: -4.8, z: 3.7, scale: 1.02, pose: 'cheer' as const, flag: false, skin: 1, cloth: 2, yaw: 0.1 },

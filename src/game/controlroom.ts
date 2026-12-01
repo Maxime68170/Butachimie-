@@ -513,6 +513,12 @@ export type ControlRoom = {
   update: (dt: number) => void;
   /** Player position, to fade lights and pause screens when far. */
   simulate: (px: number, pz: number) => void;
+  /** Places the little scenes hang on (world coordinates). */
+  spots: {
+    coffee: { x: number; z: number };
+    sleeper: { x: number; z: number };
+    operators: Array<{ x: number; z: number }>;
+  };
 };
 
 export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
@@ -699,6 +705,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   // ----- round white columns, credenzas along the side walls, printers and plants
   const plantG = plantGeometries();
   const plantList: Matrix4[] = [];
+  const coffee = { x: 0, z: 0 };
   for (const q of QUADS) {
     for (const [lat, depth] of [[3.4, 12.3], [HX - 1.6, 12.3]]) {
       const c = quadPoint(q, lat, depth);
@@ -714,6 +721,17 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     batch.box(m.plastic, p.x - q.sx * 0.02, 1.08 + FLOOR_Y, p.z - 0.8, 0.4, 0.26, 0.5, 'none');
     batch.box(m.paper, p.x - q.sx * 0.02, 1.22 + FLOOR_Y, p.z - 0.8, 0.3, 0.03, 0.34, 'none');
     col.addBox(p.x - 0.3, p.x + 0.3, 0, 1.2, p.z - length / 2, p.z + length / 2);
+    if (q === QUADS[0]) {
+      // coffee machine at the far end of the credenza
+      const cz = p.z + 1.3;
+      const cx = p.x - q.sx * 0.02;
+      batch.box(m.metal, cx, 0.94 + FLOOR_Y + 0.27, cz, 0.36, 0.54, 0.34, 'cast');
+      batch.box(m.base, cx, 0.94 + FLOOR_Y + 0.54, cz, 0.38, 0.04, 0.36, 'none');
+      batch.box(m.lamp, cx - q.sx * 0.185, 0.94 + FLOOR_Y + 0.4, cz, 0.01, 0.12, 0.2, 'none');
+      batch.box(m.paper, cx, 0.94 + FLOOR_Y + 0.07, cz - q.sx * 0 , 0.2, 0.1, 0.2, 'none');
+      coffee.x = cx;
+      coffee.z = cz;
+    }
     for (const [lat, depth] of [[6.2, 12.7], [10.8, 12.7]]) {
       const c = quadPoint(q, lat, depth);
       plantList.push(mat4(c.x, FLOOR_Y, c.z, rnd() * 6));
@@ -761,7 +779,9 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   // ----- operators sitting at a few consoles
   const skins = [0xf0c7a0, 0xc68642, 0x8d5524].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.6 }));
   const uniform = new MeshStandardMaterial({ color: 0x1f4fbe, roughness: 0.72 });
+  let sleeper: Character | null = null;
   const people: Character[] = [];
+  const spots: ControlRoom['spots'] = { coffee, sleeper: { x: 0, z: 0 }, operators: [] };
   const picks: Array<[number, number]> = [[0, 4], [1, 1], [2, 8], [3, 5], [2, 2]];
   picks.forEach(([qi, idx], i) => {
     const seat = seats.filter((s) => s.quad === qi)[idx];
@@ -786,6 +806,16 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     });
     object.add(person.root);
     people.push(person);
+    spots.operators.push({ x: person.root.position.x, z: person.root.position.z });
+    if (i === 3) {
+      // this one fell asleep at the console: head and back slumped, never re-animated
+      spots.sleeper = { x: person.root.position.x, z: person.root.position.z };
+      const head = person.root.getObjectByName('Head');
+      const spine = person.root.getObjectByName('Spine');
+      if (head) head.rotation.x += 0.75;
+      if (spine) spine.rotation.x += 0.28;
+      sleeper = person;
+    }
   });
 
   // ----- interior light, faded with distance so unlit fragments stay cheap
@@ -808,6 +838,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   let acc = 0;
   return {
     object,
+    spots,
     simulate(px, pz) {
       const dx = Math.max(R.minX - px, 0, px - R.maxX);
       const dz = Math.max(R.minZ - pz, 0, pz - R.maxZ);
@@ -825,6 +856,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
         screens.tick(time);
       }
       for (const person of people) {
+        if (person === sleeper) continue;
         person.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });
       }
     },

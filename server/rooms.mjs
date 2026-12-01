@@ -1,6 +1,12 @@
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 8;
 const MAX_ROOMS = 400;
+/** Voice lines and wheel phrases a player may shout, and the emotes they may play. */
+export const SAY_VOICES = ['l1', 'l2', 'l3', 'e1', 'e2', 'e3', 'e4', 'e5'];
+export const SAY_EMOTES = ['dance', 'clap', 'wave'];
+/** Minimum gap between two say messages of one player (anti-spam). */
+export const SAY_GAP_MS = 1800;
+const LOOK_GAP_MS = 400;
 
 /** @param {unknown} raw */
 export function sanitizeName(raw) {
@@ -70,6 +76,9 @@ export function createHub(options = {}) {
       present: false,
       online: true,
       goneAt: 0,
+      look: 0,
+      sayAt: 0,
+      lookAt: 0,
     };
   }
 
@@ -85,6 +94,7 @@ export function createHub(options = {}) {
       yaw: player.yaw,
       anim: player.anim,
       present: player.present,
+      look: player.look,
     };
   }
 
@@ -200,6 +210,49 @@ export function createHub(options = {}) {
     },
 
     /**
+     * A voice line or an emote. Returns the message to relay, or null when it
+     * is unknown, malformed or too soon after the previous one.
+     * @param {string} code
+     * @param {string} id
+     * @param {Record<string, unknown>} raw
+     * @param {number} now
+     */
+    say(code, id, raw, now) {
+      const room = rooms.get(code);
+      const player = room?.players.get(id);
+      if (!player || !player.online) return null;
+      const v = typeof raw.v === 'string' && SAY_VOICES.includes(raw.v) ? raw.v : null;
+      const e = typeof raw.e === 'string' && SAY_EMOTES.includes(raw.e) ? raw.e : null;
+      if (!v && !e) return null;
+      if (now - player.sayAt < SAY_GAP_MS) return null;
+      player.sayAt = now;
+      /** @type {Record<string, unknown>} */
+      const out = { op: 'say', id: player.id };
+      if (v) out.v = v;
+      if (e) out.e = e;
+      return out;
+    },
+
+    /**
+     * Packed look: helmet colour (0-7) | vest (0-7) << 3 | accessories (0-7) << 6.
+     * @param {string} code
+     * @param {string} id
+     * @param {Record<string, unknown>} raw
+     * @param {number} now
+     */
+    look(code, id, raw, now) {
+      const room = rooms.get(code);
+      const player = room?.players.get(id);
+      if (!player || !player.online) return null;
+      const value = finite(raw.look, 0, 511);
+      if (value === null || !Number.isInteger(value)) return null;
+      if (now - player.lookAt < LOOK_GAP_MS) return null;
+      player.lookAt = now;
+      player.look = value;
+      return { op: 'look', id: player.id, look: value };
+    },
+
+    /**
      * @param {string} code
      * @param {string} id
      * @param {number} now
@@ -260,4 +313,7 @@ export function createHub(options = {}) {
  * @property {boolean} present
  * @property {boolean} online
  * @property {number} goneAt
+ * @property {number} look
+ * @property {number} sayAt
+ * @property {number} lookAt
  */

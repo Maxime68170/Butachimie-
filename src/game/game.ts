@@ -15,8 +15,12 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { AudioBus } from './audio';
 import { createCharacter } from './character';
+import { createBubbles, type Bubbles } from './bubbles';
+import { createLife, type Life } from './life';
+import { enhance, packLook, unpackLook, type EmoteName, type Extras } from './persona';
+import { createTalkUi, type TalkUi } from './talkui';
+import { VOICES, LINES, WHEEL_PHRASES, type AudioBus, type Surface, type VoiceId } from './audio';
 import { damp, dampAngle, formatHour } from './math';
 import type { Hud } from './hud';
 import { createInput, type FrameInput } from './input';
@@ -24,11 +28,11 @@ import { mobile, params } from './params';
 import type { Net } from './net';
 import { createPlayer } from './player';
 import { createRemotes } from './remotes';
-import { insideControl } from './controlroom';
+import { insideControl, SDC_DOORS } from './controlroom';
 import { insideLab, LAB } from './lab';
 import { bounds, pads, roads, spawn as mapSpawn, zones } from './layout';
 import { buildWorld } from './plant';
-import { clearSave, loadSave } from './save';
+import { clearSave, loadLookCode, loadSave, writeLookCode } from './save';
 import { aimFill, createAtmosphere } from './sky';
 import { createGraphics, type Tier } from './graphics';
 
@@ -79,6 +83,18 @@ export type DebugAPI = {
   dismiss: () => void;
   setMission: (seconds: number) => void;
   closeValves: (n: number) => void;
+  /** Same path as the line buttons (cooldown included). */
+  sayLine: (id: string) => boolean;
+  doEmote: (name: string) => void;
+  foreman: () => void;
+  life: () => Record<string, unknown>;
+  bubbles: number;
+  lookCode: number;
+  muted: boolean;
+  /** Jeff is inside the LEC walls. */
+  inside: boolean;
+  lec: { doors: typeof SDC_DOORS };
+  say: { sent: number; heard: number; last: string | null };
 };
 
 export class Game {
@@ -128,6 +144,14 @@ export class Game {
   private readonly podium = new Group();
   private readonly menuKey = new SpotLight(0xfff1dc, 0, 14, Math.PI / 5, 0.6, 1);
   private collectedIds: string[];
+  private readonly extras: Extras;
+  private readonly bubbles: Bubbles;
+  private readonly talk: TalkUi;
+  private readonly life: Life;
+  private lookCode = 0;
+  private lastSay = -1e9;
+  private stride = 0;
+  private sayStats = { sent: 0, heard: 0, last: null as string | null };
   private graphics!: ReturnType<typeof createGraphics>;
 
   constructor(
@@ -157,10 +181,38 @@ export class Game {
     this.scene.add(this.fire);
     this.scene.add(this.character.root);
     this.remotes = createRemotes(this.scene);
+    this.extras = enhance(this.character);
+    this.bubbles = createBubbles(hud.bubbles, this.camera);
+    this.talk = createTalkUi();
+    this.lookCode = loadLookCode();
+    this.extras.setLook(unpackLook(this.lookCode));
+    this.talk.setLook(unpackLook(this.lookCode));
+    this.talk.setMuted(this.audio.muted());
+    this.talk.onMute(() => this.audio.toggleMute());
+    this.talk.onSay((id) => this.sayLine(id));
+    this.talk.onEmote((name) => this.playEmote(name));
+    this.talk.onLook((look) => {
+      this.lookCode = packLook(look);
+      writeLookCode(this.lookCode);
+      this.extras.setLook(look);
+      this.net.sendLook(this.lookCode);
+    });
+    this.net.sendLook(this.lookCode);
+    this.life = createLife(this.world.life, {
+      audio: this.audio,
+      bubble: (key, text, where, ms) => this.bubbles.show(key, text, where, ms, 'npc'),
+      shake: (seconds) => {
+        this.shake = Math.max(this.shake, seconds);
+      },
+    });
+    this.scene.add(this.life.object);
+    this.audio.setFires(this.world.life.fires);
     this.net.subscribe((event) => {
       if (event.type === 'cleared') this.remotes.clear();
       else if (event.type === 'left') this.remotes.remove(event.id);
-      else if (event.type === 'pose') this.remotes.upsert(event.id, event.name, event.pose, performance.now() / 1000);
+      else if (event.type === 'pose') this.remotes.upsert(event.id, event.name, event.pose, performance.now() / 1000, event.look);
+      else if (event.type === 'look') this.remotes.setLook(event.id, event.look);
+      else if (event.type === 'say') this.heard(event.id, event.v, event.e);
     });
     this.buildPodium();
     this.atmosphere = createAtmosphere(this.scene);
@@ -227,6 +279,16 @@ export class Game {
           this.hud.setCount(this.collectedCount(), total);
           if (n >= total) this.winMission();
         },
+        sayLine: (id) => this.sayLine(id as VoiceId),
+        doEmote: (name) => this.playEmote(name as EmoteName),
+        foreman: () => this.life.triggerForeman(),
+        life: () => this.life.debug(),
+        bubbles: 0,
+        lookCode: 0,
+        muted: false,
+        inside: false,
+        lec: { doors: SDC_DOORS },
+        say: this.sayStats,
         place: (x, y, z, yaw) => {
           this.player.place(x, y, z, yaw);
           this.lookYaw = 0;
@@ -277,6 +339,10 @@ export class Game {
         remoteDebug: { get: () => this.remotes.debug() },
         speed: { get: () => this.player.speed },
         running: { get: () => this.player.running },
+        bubbles: { get: () => this.bubbles.active() },
+        lookCode: { get: () => this.lookCode },
+        muted: { get: () => this.audio.muted() },
+        inside: { get: () => insideControl(this.player.x, this.player.z) },
       });
       window.__nordchim = api;
     }
@@ -470,6 +536,86 @@ export class Game {
     this.syncBody();
   }
 
+  /** Line button or wheel phrase: voice, bubble over Jeff, and a message to the others. */
+  private sayLine(id: VoiceId): boolean {
+    if (!this.playing || !(LINES.includes(id) || WHEEL_PHRASES.includes(id))) return false;
+    const now = performance.now();
+    if (now - this.lastSay < 2000) return false;
+    this.lastSay = now;
+    this.talk.cooldown(2000);
+    this.audio.unlock();
+    this.audio.voice(id);
+    this.bubbles.show('me', VOICES[id].text, () => ({ x: this.player.x, y: this.player.y + 2.5, z: this.player.z }), 2600, 'me');
+    this.net.sendSay({ v: id });
+    this.sayStats.sent += 1;
+    return true;
+  }
+
+  private playEmote(name: EmoteName): void {
+    if (!this.playing) return;
+    const now = performance.now();
+    if (now - this.lastSay < 2000) return;
+    this.lastSay = now;
+    this.talk.cooldown(2000);
+    this.extras.emote(name);
+    if (name === 'clap') this.audio.sfx('clap');
+    this.net.sendSay({ e: name });
+    this.sayStats.sent += 1;
+  }
+
+  /** Someone else said a line or played an emote. */
+  private heard(id: string, v: string | null, e: string | null): void {
+    const where = this.remotes.where(id);
+    if (!where) return;
+    const at = { x: where.x, z: where.z };
+    if (v && v in VOICES && (LINES.includes(v as VoiceId) || WHEEL_PHRASES.includes(v as VoiceId))) {
+      const voice = v as VoiceId;
+      this.audio.voice(voice, at);
+      this.bubbles.show(`peer-${id}`, VOICES[voice].text, () => {
+        const r = this.remotes.where(id);
+        return r ? { x: r.x, y: r.y + 2.5, z: r.z } : null;
+      }, 2600, 'peer');
+      this.sayStats.heard += 1;
+      this.sayStats.last = voice;
+    }
+    if (e === 'dance' || e === 'clap' || e === 'wave') {
+      this.remotes.emote(id, e);
+      if (e === 'clap') this.audio.sfx('clap', at);
+      this.sayStats.heard += 1;
+      this.sayStats.last = e;
+    }
+  }
+
+  private surface(): Surface {
+    const { x, y, z } = this.player;
+    if (insideControl(x, z, 0.2)) return 'tile';
+    if (y > 0.6) return 'metal';
+    const gate = this.world.life.gate;
+    if (z > gate.z + 3.2 && Math.abs(x - gate.x) > 5) return 'grass';
+    if (z > gate.z + 8) return 'grass';
+    return 'concrete';
+  }
+
+  private soundFrame(dt: number): void {
+    const audio = this.audio;
+    const dir = this.scratch;
+    this.camera.getWorldDirection(dir);
+    audio.listen(this.player.x, this.player.z, dir.x, dir.z, insideControl(this.player.x, this.player.z, 0.2));
+    const mission = this.playing && !this.free && !this.missionOver;
+    audio.setAlarm(mission ? (this.missionTime <= 30 ? 1 : 0.45) : 0);
+    if (this.playing && !this.briefing && !this.missionOver && this.player.grounded && this.player.speed > 0.8) {
+      this.stride += this.player.speed * dt;
+      const every = this.player.running ? 2.9 : 2.1;
+      if (this.stride >= every) {
+        this.stride = 0;
+        audio.step(this.surface(), this.player.running);
+      }
+    } else {
+      this.stride = Math.min(this.stride, 1);
+    }
+    audio.tick(dt);
+  }
+
   private publish(present: boolean): void {
     const speed = present ? this.player.speed : 0;
     const anim = speed < 0.45 ? 'idle' : this.player.running ? 'run' : 'walk';
@@ -533,6 +679,16 @@ export class Game {
       else this.presentMenu(dt);
       this.publish(this.playing);
       this.remotes.step(dt, this.playing, performance.now() / 1000);
+      if (this.playing) {
+        this.life.update(dt, {
+          x: this.player.x,
+          y: this.player.y,
+          z: this.player.z,
+          mission: !this.free,
+          briefing: this.briefing,
+        });
+      }
+      this.soundFrame(dt);
       this.character.update({
         dt,
         speed: this.playing ? this.player.speed : 0,
@@ -552,9 +708,11 @@ export class Game {
         this.drawMap();
         this.drawMarkers();
         this.drawNames();
+        this.bubbles.update(performance.now());
         this.adapt(dt);
       } else {
         for (const child of this.hud.names.children) (child as HTMLElement).hidden = true;
+        this.bubbles.clear();
       }
       this.graphics.render();
       const frames = this.renderer.info.render;

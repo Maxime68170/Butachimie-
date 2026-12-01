@@ -29,7 +29,7 @@ const RUN_SPEED = 12.4;
 let template: Group | null = null;
 let clips: AnimationClip[] = [];
 
-const helmetMat = new MeshStandardMaterial({
+export const helmetMat = new MeshStandardMaterial({
   color: 0xf4f7f8,
   roughness: 0.12,
   metalness: 0.62,

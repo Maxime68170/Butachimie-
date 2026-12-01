@@ -22,12 +22,14 @@ export type NetSnapshot = {
   tone: 'muted' | 'ok' | 'error';
 };
 
-type PeerMsg = Pose & { id: string; name: string; slot: number };
+type PeerMsg = Pose & { id: string; name: string; slot: number; look?: number };
 
 export type NetEvent =
   | { type: 'status' }
   | { type: 'hello' }
-  | { type: 'pose'; id: string; name: string; pose: Pose }
+  | { type: 'pose'; id: string; name: string; pose: Pose; look: number }
+  | { type: 'say'; id: string; v: string | null; e: string | null }
+  | { type: 'look'; id: string; look: number }
   | { type: 'left'; id: string }
   | { type: 'cleared' }
   | { type: 'lost' };
@@ -99,6 +101,10 @@ export type Net = {
   join: (code: string) => void;
   leave: () => void;
   sendPose: (pose: Pose) => void;
+  /** Voice line (ids l1..l3, e1..e5) or emote (dance, clap, wave). Dropped when offline. */
+  sendSay: (msg: { v?: string; e?: string }) => void;
+  /** Packed look (helmet | vest << 3 | accessories << 6), resent on every (re)connection. */
+  sendLook: (look: number) => void;
 };
 
 export function createNet(url: string | null = resolveWsUrl()): Net {
@@ -122,6 +128,7 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
   let lastSend = 0;
   let lastPose: Pose | null = null;
   let pending: Pose | null = null;
+  let myLook = 0;
   const listeners = new Set<Listener>();
 
   function emit(event: NetEvent): void {
@@ -179,6 +186,7 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
     emit({ type: 'cleared' });
     for (const peer of msg.peers ?? []) emitPose(peer);
     emit({ type: 'hello' });
+    if (myLook) sendRaw({ op: 'look', look: myLook });
     describeReady();
     lastSend = 0;
     flush();
@@ -198,6 +206,7 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
         anim,
         present: Boolean(peer.present),
       },
+      look: typeof peer.look === 'number' ? peer.look : 0,
     });
   }
 
@@ -302,6 +311,18 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
         players = Math.max(1, 1 + known.size);
         emit({ type: 'left', id: gone });
         if (phase === 'ready' && room) describeReady();
+        return;
+      }
+      if (op === 'say') {
+        const from = String(msg.id ?? '');
+        const v = typeof msg.v === 'string' ? msg.v : null;
+        const e = typeof msg.e === 'string' ? msg.e : null;
+        if (from && (v || e)) emit({ type: 'say', id: from, v, e });
+        return;
+      }
+      if (op === 'look') {
+        const from = String(msg.id ?? '');
+        if (from && typeof msg.look === 'number') emit({ type: 'look', id: from, look: msg.look });
         return;
       }
       if (op === 'state') {
@@ -434,6 +455,14 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
     sendPose(pose) {
       pending = pose;
       flush();
+    },
+    sendSay(msg) {
+      if (phase !== 'ready') return;
+      sendRaw({ op: 'say', ...msg });
+    },
+    sendLook(look) {
+      myLook = look;
+      if (phase === 'ready') sendRaw({ op: 'look', look });
     },
   };
 }

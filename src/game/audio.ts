@@ -1,44 +1,430 @@
+/**
+ * Sound for the plant: synthesized ambience (hum, steam, pumps), crackling tire
+ * fires, footsteps by surface, the HCN siren, small synthesized effects, and
+ * pre-generated voice clips (public/audio/*.mp3) with distance attenuation.
+ * Nothing starts before a user gesture (iOS). Mute is remembered.
+ */
+
+export type VoiceId =
+  | 'l1' | 'l2' | 'l3'
+  | 'g1' | 'g2' | 'g3'
+  | 's1' | 's2' | 's3'
+  | 'b1' | 'b2'
+  | 'o1' | 'o2' | 'o3'
+  | 'c1' | 'c2'
+  | 'e1' | 'e2' | 'e3' | 'e4' | 'e5';
+
+/** Text of every clip: bubble text and speechSynthesis fallback. */
+export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE' }> = {
+  l1: { text: 'Suce mes boules', lang: 'fr-FR' },
+  l2: { text: 'N\'arrête !', lang: 'fr-FR' },
+  l3: { text: 'Ah j\'aime bien rigoler là', lang: 'fr-FR' },
+  g1: { text: 'Hey ! Was machst du hier ?!', lang: 'de-DE' },
+  g2: { text: 'Raus hier, sofort !', lang: 'de-DE' },
+  g3: { text: 'Das ist verboten ! Weg da !', lang: 'de-DE' },
+  s1: { text: 'On lâche rien !', lang: 'fr-FR' },
+  s2: { text: 'CGT ! CGT ! On est là !', lang: 'fr-FR' },
+  s3: { text: 'Tous ensemble, tous ensemble !', lang: 'fr-FR' },
+  b1: { text: 'Bonjour ! Votre badge, s\'il vous plaît ?', lang: 'fr-FR' },
+  b2: { text: 'Pas de badge, pas d\'entrée… Je plaisante, allez-y !', lang: 'fr-FR' },
+  o1: { text: 'Alerte HCN ! Il faut trouver les dix vannes !', lang: 'fr-FR' },
+  o2: { text: 'Ça chauffe côté synthèse, dépêche-toi !', lang: 'fr-FR' },
+  o3: { text: 'Cinq minutes, pas une de plus !', lang: 'fr-FR' },
+  c1: { text: 'Un petit café ? Ça va réveiller tout le monde !', lang: 'fr-FR' },
+  c2: { text: 'Bonjour ! Je suis la machine à café. Je ne fais pas que du bruit.', lang: 'fr-FR' },
+  e1: { text: 'Bonjour tout le monde !', lang: 'fr-FR' },
+  e2: { text: 'Merci beaucoup !', lang: 'fr-FR' },
+  e3: { text: 'À toi de jouer !', lang: 'fr-FR' },
+  e4: { text: 'Bien joué !', lang: 'fr-FR' },
+  e5: { text: 'On y va !', lang: 'fr-FR' },
+};
+
+/** The three side buttons, in order. */
+export const LINES: VoiceId[] = ['l1', 'l2', 'l3'];
+/** Short phrases of the wheel. */
+export const WHEEL_PHRASES: VoiceId[] = ['e1', 'e2', 'e3', 'e4', 'e5'];
+
+export type Surface = 'concrete' | 'metal' | 'grass' | 'tile';
+export type Sfx = 'snore' | 'horn' | 'meow' | 'coffee' | 'clap' | 'pop';
+export type At = { x: number; z: number };
+
 export type AudioBus = {
   unlock: () => void;
   confirm: () => void;
+  muted: () => boolean;
+  toggleMute: () => boolean;
+  /** Listener position and forward direction (xz), plus whether we are inside the LEC. */
+  listen: (x: number, z: number, fx: number, fz: number, inside: boolean) => void;
+  voice: (id: VoiceId, at?: At) => void;
+  sfx: (kind: Sfx, at?: At) => void;
+  step: (surface: Surface, running: boolean) => void;
+  setFires: (spots: At[]) => void;
+  /** 0 = silent, 1 = urgent. */
+  setAlarm: (level: number) => void;
+  tick: (dt: number) => void;
 };
+
+const MUTE_KEY = 'butachimie-mute';
+const HEARD = 58;
 
 export function createAudio(): AudioBus {
   let ctx: AudioContext | null = null;
+  let master: GainNode | null = null;
+  let ambient: GainNode | null = null;
+  let indoor: BiquadFilterNode | null = null;
+  let alarmGain: GainNode | null = null;
+  let alarmOsc: OscillatorNode | null = null;
+  let fireRoar: GainNode | null = null;
+  let noise: AudioBuffer | null = null;
+  const clips = new Map<VoiceId, AudioBuffer>();
+  let loading = false;
+  let mute = false;
+  try {
+    mute = localStorage.getItem(MUTE_KEY) === '1';
+  } catch {
+    /* private mode */
+  }
+  const L = { x: 0, z: 0, fx: 0, fz: 1, inside: false };
+  let fires: At[] = [];
+  let alarmLevel = 0;
+  let alarmPhase = 0;
+  let crackle = 0;
 
   function context(): AudioContext | null {
     if (typeof AudioContext === 'undefined') return null;
-    if (!ctx) ctx = new AudioContext();
+    if (!ctx) {
+      ctx = new AudioContext();
+      build(ctx);
+    }
     if (ctx.state === 'suspended') void ctx.resume();
     return ctx;
   }
 
-  function tone(freq: number, at: number, dur: number, gainValue: number): void {
+  function makeNoise(audio: AudioContext): AudioBuffer {
+    const buffer = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
+  }
+
+  function loopNoise(audio: AudioContext): AudioBufferSourceNode {
+    const src = audio.createBufferSource();
+    src.buffer = noise;
+    src.loop = true;
+    src.start();
+    return src;
+  }
+
+  function build(audio: AudioContext): void {
+    noise = makeNoise(audio);
+    master = audio.createGain();
+    master.gain.value = mute ? 0 : 0.85;
+    master.connect(audio.destination);
+
+    indoor = audio.createBiquadFilter();
+    indoor.type = 'lowpass';
+    indoor.frequency.value = 18000;
+    ambient = audio.createGain();
+    ambient.gain.value = 0.9;
+    ambient.connect(indoor);
+    indoor.connect(master);
+
+    // factory hum: low noise plus mains harmonics
+    const hum = audio.createGain();
+    hum.gain.value = 0.2;
+    const humLow = audio.createBiquadFilter();
+    humLow.type = 'lowpass';
+    humLow.frequency.value = 160;
+    loopNoise(audio).connect(humLow);
+    humLow.connect(hum);
+    for (const [f, g] of [[50, 0.035], [100, 0.022], [150, 0.01]] as const) {
+      const osc = audio.createOscillator();
+      const og = audio.createGain();
+      osc.frequency.value = f;
+      og.gain.value = g;
+      osc.connect(og);
+      og.connect(hum);
+      osc.start();
+    }
+    hum.connect(ambient);
+
+    // steam hiss with a slow swell
+    const hiss = audio.createGain();
+    hiss.gain.value = 0.02;
+    const band = audio.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 3600;
+    band.Q.value = 0.4;
+    loopNoise(audio).connect(band);
+    band.connect(hiss);
+    const lfo = audio.createOscillator();
+    const lfoGain = audio.createGain();
+    lfo.frequency.value = 0.13;
+    lfoGain.gain.value = 0.013;
+    lfo.connect(lfoGain);
+    lfoGain.connect(hiss.gain);
+    lfo.start();
+    hiss.connect(ambient);
+
+    // pumps: slow pulsing rumble
+    const pump = audio.createOscillator();
+    pump.type = 'sawtooth';
+    pump.frequency.value = 31;
+    const pumpLow = audio.createBiquadFilter();
+    pumpLow.type = 'lowpass';
+    pumpLow.frequency.value = 140;
+    const pumpGain = audio.createGain();
+    pumpGain.gain.value = 0.03;
+    const pulse = audio.createOscillator();
+    pulse.frequency.value = 5.2;
+    const pulseGain = audio.createGain();
+    pulseGain.gain.value = 0.015;
+    pulse.connect(pulseGain);
+    pulseGain.connect(pumpGain.gain);
+    pump.connect(pumpLow);
+    pumpLow.connect(pumpGain);
+    pumpGain.connect(ambient);
+    pump.start();
+    pulse.start();
+
+    // tire fire roar, level follows distance
+    fireRoar = audio.createGain();
+    fireRoar.gain.value = 0;
+    const roarLow = audio.createBiquadFilter();
+    roarLow.type = 'lowpass';
+    roarLow.frequency.value = 420;
+    loopNoise(audio).connect(roarLow);
+    roarLow.connect(fireRoar);
+    fireRoar.connect(master);
+
+    // HCN siren
+    alarmOsc = audio.createOscillator();
+    alarmOsc.type = 'square';
+    alarmOsc.frequency.value = 720;
+    const alarmFilter = audio.createBiquadFilter();
+    alarmFilter.type = 'lowpass';
+    alarmFilter.frequency.value = 2200;
+    alarmGain = audio.createGain();
+    alarmGain.gain.value = 0;
+    alarmOsc.connect(alarmFilter);
+    alarmFilter.connect(alarmGain);
+    alarmGain.connect(master);
+    alarmOsc.start();
+  }
+
+  function spatial(at?: At): { gain: number; pan: number } | null {
+    if (!at) return { gain: 1, pan: 0 };
+    const dx = at.x - L.x;
+    const dz = at.z - L.z;
+    const d = Math.hypot(dx, dz);
+    if (d > HEARD) return null;
+    const gain = Math.pow(Math.max(0, 1 - d / HEARD), 1.5) * (d < 3 ? 1 : 1);
+    const pan = Math.max(-1, Math.min(1, ((dx * -L.fz + dz * L.fx) / Math.max(d, 1)) * 0.85));
+    return { gain, pan };
+  }
+
+  function route(audio: AudioContext, node: AudioNode, gain: number, pan: number): void {
+    const g = audio.createGain();
+    g.gain.value = gain;
+    node.connect(g);
+    if (typeof audio.createStereoPanner === 'function') {
+      const p = audio.createStereoPanner();
+      p.pan.value = pan;
+      g.connect(p);
+      p.connect(master as GainNode);
+    } else {
+      g.connect(master as GainNode);
+    }
+  }
+
+  function burst(at: At | undefined, type: BiquadFilterType, freq: number, q: number, dur: number, level: number): void {
     const audio = context();
-    if (!audio) return;
+    const sp = spatial(at);
+    if (!audio || !noise || !sp || sp.gain < 0.01) return;
+    const src = audio.createBufferSource();
+    src.buffer = noise;
+    const filter = audio.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    const env = audio.createGain();
+    const t = audio.currentTime;
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(level, t + 0.006);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filter);
+    filter.connect(env);
+    route(audio, env, sp.gain, sp.pan);
+    src.start(t, Math.random());
+    src.stop(t + dur + 0.05);
+  }
+
+  function tone(freq: number, to: number, type: OscillatorType, start: number, dur: number, level: number, at: At | undefined, lp = 3000): void {
+    const audio = context();
+    const sp = spatial(at);
+    if (!audio || !sp || sp.gain < 0.01) return;
     const osc = audio.createOscillator();
-    const gain = audio.createGain();
-    osc.type = 'square';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(gainValue, at + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-    osc.connect(gain);
-    gain.connect(audio.destination);
-    osc.start(at);
-    osc.stop(at + dur + 0.02);
+    const env = audio.createGain();
+    const filter = audio.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = lp;
+    const t = audio.currentTime + start;
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.linearRampToValueAtTime(to, t + dur);
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(level, t + Math.min(0.05, dur / 3));
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(filter);
+    filter.connect(env);
+    route(audio, env, sp.gain, sp.pan);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
+  function loadClips(audio: AudioContext): void {
+    if (loading) return;
+    loading = true;
+    for (const id of Object.keys(VOICES) as VoiceId[]) {
+      fetch(`/audio/${id}.mp3`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((buf) => new Promise<AudioBuffer>((resolve, reject) => {
+          const p = audio.decodeAudioData(buf, resolve, reject);
+          if (p && typeof p.then === 'function') p.then(resolve, reject);
+        }))
+        .then((decoded) => {
+          clips.set(id, decoded);
+        })
+        .catch(() => {
+          /* the speechSynthesis fallback covers this clip */
+        });
+    }
+  }
+
+  function speak(id: VoiceId, gain: number): void {
+    if (mute || typeof speechSynthesis === 'undefined' || gain < 0.05) return;
+    const u = new SpeechSynthesisUtterance(VOICES[id].text);
+    u.lang = VOICES[id].lang;
+    u.volume = Math.min(1, gain);
+    speechSynthesis.speak(u);
   }
 
   return {
     unlock() {
-      context();
+      const audio = context();
+      if (audio) loadClips(audio);
     },
     confirm() {
       const audio = context();
       if (!audio) return;
-      const t = audio.currentTime;
-      tone(880, t, 0.05, 0.04);
-      tone(1320, t + 0.06, 0.07, 0.035);
+      tone(880, 880, 'square', 0, 0.05, 0.04, undefined);
+      tone(1320, 1320, 'square', 0.06, 0.07, 0.035, undefined);
+    },
+    muted: () => mute,
+    toggleMute() {
+      mute = !mute;
+      try {
+        localStorage.setItem(MUTE_KEY, mute ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      if (master && ctx) master.gain.setTargetAtTime(mute ? 0 : 0.85, ctx.currentTime, 0.05);
+      if (mute && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+      return mute;
+    },
+    listen(x, z, fx, fz, inside) {
+      L.x = x;
+      L.z = z;
+      const n = Math.hypot(fx, fz) || 1;
+      L.fx = fx / n;
+      L.fz = fz / n;
+      L.inside = inside;
+    },
+    voice(id, at) {
+      if (mute) return;
+      const audio = ctx;
+      const sp = spatial(at);
+      if (!sp) return;
+      const clip = clips.get(id);
+      if (!audio || !clip) {
+        speak(id, sp.gain);
+        return;
+      }
+      if (sp.gain < 0.02) return;
+      const src = audio.createBufferSource();
+      src.buffer = clip;
+      route(audio, src, 0.95 * sp.gain, sp.pan);
+      src.start();
+    },
+    sfx(kind, at) {
+      if (mute || !context()) return;
+      if (kind === 'horn') {
+        tone(311, 311, 'sawtooth', 0, 0.95, 0.16, at, 1500);
+        tone(392, 392, 'sawtooth', 0, 0.95, 0.16, at, 1500);
+        tone(156, 156, 'square', 0, 0.95, 0.07, at, 600);
+      } else if (kind === 'meow') {
+        tone(520, 880, 'sawtooth', 0, 0.22, 0.1, at, 1800);
+        tone(880, 560, 'sawtooth', 0.22, 0.32, 0.1, at, 1600);
+      } else if (kind === 'snore') {
+        burst(at, 'lowpass', 380, 0.7, 1.0, 0.16);
+        tone(62, 48, 'sawtooth', 1.05, 0.9, 0.09, at, 260);
+        burst(at, 'lowpass', 260, 0.7, 0.9, 0.12);
+      } else if (kind === 'coffee') {
+        for (let i = 0; i < 6; i++) burst(at, 'bandpass', 700 + i * 140, 4, 0.18, 0.12);
+        tone(880, 880, 'square', 0.9, 0.08, 0.05, at);
+        tone(1175, 1175, 'square', 1.0, 0.1, 0.05, at);
+      } else if (kind === 'clap') {
+        for (let i = 0; i < 5; i++) window.setTimeout(() => burst(at, 'bandpass', 1700, 1.2, 0.07, 0.35), i * 180);
+      } else {
+        tone(500, 900, 'sine', 0, 0.08, 0.1, at);
+      }
+    },
+    step(surface, running) {
+      if (mute || !context()) return;
+      const k = running ? 1.25 : 1;
+      if (surface === 'metal') {
+        burst(undefined, 'bandpass', 900 + Math.random() * 200, 2, 0.1, 0.18 * k);
+        tone(300 + Math.random() * 40, 260, 'triangle', 0, 0.09, 0.05, undefined, 900);
+      } else if (surface === 'grass') {
+        burst(undefined, 'lowpass', 700 + Math.random() * 200, 0.5, 0.11, 0.1 * k);
+      } else if (surface === 'tile') {
+        burst(undefined, 'highpass', 2200 + Math.random() * 400, 0.7, 0.05, 0.13 * k);
+        burst(undefined, 'lowpass', 500, 0.7, 0.08, 0.06 * k);
+      } else {
+        burst(undefined, 'bandpass', 1500 + Math.random() * 300, 0.9, 0.07, 0.15 * k);
+      }
+    },
+    setFires(spots) {
+      fires = spots;
+    },
+    setAlarm(level) {
+      alarmLevel = level;
+    },
+    tick(dt) {
+      if (!ctx || !master) return;
+      const now = ctx.currentTime;
+      if (indoor && ambient) {
+        indoor.frequency.setTargetAtTime(L.inside ? 520 : 18000, now, 0.2);
+        ambient.gain.setTargetAtTime(L.inside ? 0.5 : 0.9, now, 0.3);
+      }
+      if (mute) return;
+      let nearest = Infinity;
+      for (const s of fires) nearest = Math.min(nearest, Math.hypot(s.x - L.x, s.z - L.z));
+      const near = Math.pow(Math.max(0, 1 - nearest / 48), 1.6);
+      if (fireRoar) fireRoar.gain.setTargetAtTime(0.1 * near, now, 0.15);
+      crackle -= dt;
+      if (near > 0.02 && crackle <= 0) {
+        crackle = 0.04 + Math.random() * 0.2;
+        const spot = fires[Math.floor(Math.random() * fires.length)];
+        burst(spot, 'bandpass', 1800 + Math.random() * 3600, 1.3, 0.025 + Math.random() * 0.04, 0.14 + Math.random() * 0.2);
+      }
+      if (alarmGain && alarmOsc) {
+        alarmPhase += dt;
+        const period = alarmLevel > 0.7 ? 0.32 : 0.55;
+        const hi = Math.floor(alarmPhase / period) % 2 === 1;
+        alarmOsc.frequency.setTargetAtTime(hi ? 940 : 690, now, 0.02);
+        alarmGain.gain.setTargetAtTime(alarmLevel > 0 ? 0.018 + alarmLevel * 0.03 : 0, now, 0.1);
+      }
     },
   };
 }

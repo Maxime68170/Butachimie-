@@ -117,6 +117,15 @@ export function startServer(options = {}) {
         return;
       }
 
+      if (ctx && (msg.op === 'say' || msg.op === 'look')) {
+        const relay = msg.op === 'say'
+          ? hub.say(ctx.code, ctx.id, msg, Date.now())
+          : hub.look(ctx.code, ctx.id, msg, Date.now());
+        if (!relay) return;
+        for (const entry of others(ctx.code, ctx.id)) send(entry.ws, relay);
+        return;
+      }
+
       if (ctx && msg.op === 'state') {
         const now = Date.now();
         if (now - (ws._poseAt ?? 0) < 40) return;

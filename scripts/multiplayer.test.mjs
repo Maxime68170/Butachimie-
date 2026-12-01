@@ -153,6 +153,73 @@ test('two sockets share position, rotation, animation and name', async () => {
   }
 });
 
+test('voice lines, emotes and looks: relayed, validated, rate-limited', async () => {
+  const srv = await startServer({ port: 0, host: '127.0.0.1', graceMs: 800, sweepMs: 50 });
+  try {
+    const a = new WebSocket(`ws://127.0.0.1:${srv.port}`);
+    const trackA = track(a);
+    await opened(a);
+    a.send(JSON.stringify({ op: 'create', name: 'Maxime' }));
+    const helloA = await trackA.waitFor((msg) => msg.op === 'hello');
+    const b = new WebSocket(`ws://127.0.0.1:${srv.port}`);
+    const trackB = track(b);
+    await opened(b);
+    b.send(JSON.stringify({ op: 'join', name: 'Léa', room: helloA.room }));
+    const helloB = await trackB.waitFor((msg) => msg.op === 'hello');
+    await trackA.waitFor((msg) => msg.op === 'joined');
+
+    // a line from A reaches B only, tagged with A's id
+    a.send(JSON.stringify({ op: 'say', v: 'l1' }));
+    const said = await trackB.waitFor((msg) => msg.op === 'say');
+    assert.equal(said.id, helloA.self.id);
+    assert.equal(said.v, 'l1');
+    // spam inside the window is dropped, not queued
+    a.send(JSON.stringify({ op: 'say', v: 'l2' }));
+    a.send(JSON.stringify({ op: 'say', v: 'l3' }));
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(trackB.msgs.some((msg) => msg.op === 'say'), false, 'anti-spam');
+    // unknown ids are rejected
+    await new Promise((resolve) => setTimeout(resolve, 1700));
+    a.send(JSON.stringify({ op: 'say', v: 'rm -rf' }));
+    a.send(JSON.stringify({ op: 'say', e: 'fly' }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(trackB.msgs.some((msg) => msg.op === 'say'), false, 'whitelist');
+    // after the gap an emote goes through
+    a.send(JSON.stringify({ op: 'say', e: 'dance' }));
+    const emote = await trackB.waitFor((msg) => msg.op === 'say');
+    assert.equal(emote.e, 'dance');
+    assert.equal(emote.v, undefined);
+    // the sender never gets its own echo
+    assert.equal(trackA.msgs.some((msg) => msg.op === 'say'), false);
+
+    // looks: packed integer, relayed and given to late joiners
+    b.send(JSON.stringify({ op: 'look', look: 2 | (3 << 3) | (5 << 6) }));
+    const look = await trackA.waitFor((msg) => msg.op === 'look');
+    assert.equal(look.id, helloB.self.id);
+    assert.equal(look.look, 2 | (3 << 3) | (5 << 6));
+    b.send(JSON.stringify({ op: 'look', look: 9999 }));
+    b.send(JSON.stringify({ op: 'look', look: 'x' }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(trackA.msgs.some((msg) => msg.op === 'look'), false);
+    const c = new WebSocket(`ws://127.0.0.1:${srv.port}`);
+    const trackC = track(c);
+    await opened(c);
+    c.send(JSON.stringify({ op: 'join', name: 'Zoé', room: helloA.room }));
+    const helloC = await trackC.waitFor((msg) => msg.op === 'hello');
+    const seenB = helloC.peers.find((peer) => peer.id === helloB.self.id);
+    assert.equal(seenB.look, 2 | (3 << 3) | (5 << 6));
+    // an old client never sends say/look and keeps working
+    c.send(JSON.stringify({ op: 'state', x: 1, y: 0, z: 2, yaw: 0, anim: 'idle', present: true }));
+    const st = await trackA.waitFor((msg) => msg.op === 'state');
+    assert.equal(st.x, 1);
+    a.close();
+    b.close();
+    c.close();
+  } finally {
+    await srv.close();
+  }
+});
+
 function opened(ws) {
   if (ws.readyState === WebSocket.OPEN) return Promise.resolve();
   return new Promise((resolve, reject) => {
