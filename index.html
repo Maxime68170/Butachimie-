@@ -36,6 +36,23 @@
             <button id="mode-mission" type="button">Mode mission</button>
             <button id="mode-free" type="button">Mode libre</button>
           </div>
+          <div id="multi">
+            <label class="multi-label" for="nick">Pseudo
+              <input id="nick" name="nick" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Jeff" />
+            </label>
+            <div id="multi-setup">
+              <button id="multi-create" type="button">Créer une partie</button>
+              <div class="multi-join">
+                <input id="multi-code" name="code" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="CODE" aria-label="Code de la partie" />
+                <button id="multi-join" type="button">Rejoindre</button>
+              </div>
+            </div>
+            <div id="multi-room" hidden>
+              <p class="multi-code-line">Code <strong id="multi-code-view">----</strong></p>
+              <button id="multi-leave" type="button">Quitter la partie</button>
+            </div>
+            <p id="multi-status" aria-live="polite"></p>
+          </div>
           <p class="hint-keys">ZQSD ou WASD, Maj pour courir. La souris regarde autour, la caméra revient dans le dos. Espace pour sauter.</p>
           <p class="hint-touch">Joystick à gauche. Glisser à droite pour regarder autour : la caméra revient derrière vous. Bouton pour sauter.</p>
           <p class="values">Qualité · Sécurité · Environnement</p>
@@ -61,6 +78,7 @@
           </div>
           <div id="toast"></div>
           <p id="hint"></p>
+          <button id="room-badge" type="button" hidden>Partie</button>
           <div id="minimap"><canvas id="map" width="296" height="236"></canvas></div>
           <div id="done" hidden>
             <h2>Bravo Jeff, l'usine est sauvée !</h2>
@@ -79,6 +97,7 @@
           </div>
         </div>
         <div id="markers"></div>
+        <div id="names"></div>
         <div id="joystick" hidden><div id="knob"></div></div>
         <button id="act" type="button" hidden>Vanne</button>
         <button id="jump" type="button" hidden>Saut</button>

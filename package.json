@@ -7,12 +7,15 @@
     "dev": "vite --host 0.0.0.0 --port 4731 --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4731 --strictPort",
+    "server": "node server/index.mjs",
+    "test:multi": "node --test scripts/multiplayer.test.mjs",
     "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.2.5",
     "@fontsource/barlow-condensed": "^5.2.5",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

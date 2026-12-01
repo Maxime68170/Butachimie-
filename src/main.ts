@@ -9,6 +9,8 @@ import { loadSurfaces } from './game/pbr';
 import { loadWorker } from './game/worker';
 import { Game } from './game/game';
 import { createHud } from './game/hud';
+import { createLobby } from './game/lobby';
+import { createNet } from './game/net';
 import { params } from './game/params';
 
 const canvas = document.querySelector('canvas');
@@ -19,6 +21,8 @@ document.addEventListener('touchmove', (event) => {
 }, { passive: false });
 document.addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('keydown', (event) => {
+  const tag = (event.target as HTMLElement | null)?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   if (!document.body.classList.contains('playing') && (event.code === 'Enter' || event.code === 'Space')) {
     event.preventDefault();
     document.getElementById('mode-mission')?.dispatchEvent(new MouseEvent('click'));
@@ -32,7 +36,9 @@ async function boot(): Promise<void> {
   const hud = createHud();
   const audio = createAudio();
   try {
-    const game = new Game(canvas as HTMLCanvasElement, hud, audio);
+    const net = createNet();
+    createLobby(net, hud);
+    const game = new Game(canvas as HTMLCanvasElement, hud, audio, net);
     const start = (mode: 'free' | 'mission') => {
       document.body.classList.add('playing');
       document.body.classList.toggle('free', mode === 'free');

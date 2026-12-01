@@ -21,7 +21,9 @@ import { damp, dampAngle, formatHour } from './math';
 import type { Hud } from './hud';
 import { createInput, type FrameInput } from './input';
 import { mobile, params } from './params';
+import type { Net } from './net';
 import { createPlayer } from './player';
+import { createRemotes } from './remotes';
 import { insideControl, ROOM } from './controlroom';
 import { insideLab, LAB } from './lab';
 import { buildWorld } from './plant';
@@ -59,6 +61,12 @@ export type DebugAPI = {
   count: number;
   total: number;
   grounded: boolean;
+  room: string | null;
+  nick: string;
+  speed: number;
+  running: boolean;
+  peers: Array<{ id: string; name: string; x: number; y: number; z: number; yaw: number; anim: string }>;
+  remoteDebug: Array<{ name: string; n: number; lastZ: number | null; shownZ: number | null; present: boolean }>;
   spots: ReturnType<typeof buildWorld>['spots'];
   setStick: (x: number, y: number, run?: boolean) => void;
   clearStick: () => void;
@@ -79,6 +87,7 @@ export class Game {
   private readonly world = buildWorld();
   private readonly character = createCharacter();
   private readonly player;
+  private readonly remotes;
   private readonly atmosphere;
   private readonly input;
   private playing = false;
@@ -124,6 +133,7 @@ export class Game {
     canvas: HTMLCanvasElement,
     private readonly hud: Hud,
     private readonly audio: AudioBus,
+    private readonly net: Net,
   ) {
     this.renderer = new WebGLRenderer({
       canvas,
@@ -145,6 +155,12 @@ export class Game {
     this.scene.add(this.world.group);
     this.scene.add(this.fire);
     this.scene.add(this.character.root);
+    this.remotes = createRemotes(this.scene);
+    this.net.subscribe((event) => {
+      if (event.type === 'cleared') this.remotes.clear();
+      else if (event.type === 'left') this.remotes.remove(event.id);
+      else if (event.type === 'pose') this.remotes.upsert(event.id, event.name, event.pose, performance.now() / 1000);
+    });
     this.buildPodium();
     this.atmosphere = createAtmosphere(this.scene);
     this.graphics = createGraphics(this.renderer, this.scene, this.camera);
@@ -186,6 +202,12 @@ export class Game {
         count: this.collectedCount(),
         total: this.world.checkpoints.defs.length,
         grounded: true,
+        speed: 0,
+        running: false,
+        room: null,
+        nick: this.net.name(),
+        peers: [],
+        remoteDebug: [],
         spots: this.world.spots,
         setStick: (x, y, run) => this.input.setVirtual({ x, y, run }),
         clearStick: () => this.input.setVirtual(null),
@@ -248,6 +270,12 @@ export class Game {
         cam: { get: () => this.camYaw },
         count: { get: () => this.collectedCount() },
         grounded: { get: () => this.player.grounded },
+        room: { get: () => this.net.room() },
+        nick: { get: () => this.net.name() },
+        peers: { get: () => this.remotes.visible() },
+        remoteDebug: { get: () => this.remotes.debug() },
+        speed: { get: () => this.player.speed },
+        running: { get: () => this.player.running },
       });
       window.__nordchim = api;
     }
@@ -265,6 +293,7 @@ export class Game {
     this.fire.clear();
     this.world.checkpoints.object.visible = !this.free;
     this.input.enable();
+    this.multiSpawn();
     const touch = params.touch || mobile || window.matchMedia('(pointer: coarse)').matches;
     this.hud.begin(touch);
     this.hud.fail(false);
@@ -314,6 +343,7 @@ export class Game {
     if (this.free) this.hud.hideBriefing();
     else this.hud.showBriefing();
     this.hud.setCount(0, this.world.checkpoints.defs.length);
+    this.multiSpawn();
     this.syncBody();
   }
 
@@ -422,6 +452,32 @@ export class Game {
     if (rim) rim.intensity = 12;
   }
 
+  private multiSpawn(): void {
+    if (!this.net.room()) return;
+    const spawn = this.world.spots.spawn;
+    const slot = this.net.slot();
+    this.player.place(spawn.x + (slot % 4) * 1.7, 0, spawn.z + Math.floor(slot / 4) * 1.7, spawn.yaw);
+    this.lookYaw = 0;
+    this.lookYawTarget = 0;
+    this.pitchTarget = this.restPitch;
+    this.followYaw = spawn.yaw + Math.PI;
+    this.camYaw = this.followYaw;
+    this.syncBody();
+  }
+
+  private publish(present: boolean): void {
+    const speed = present ? this.player.speed : 0;
+    const anim = speed < 0.45 ? 'idle' : this.player.running ? 'run' : 'walk';
+    this.net.sendPose({
+      x: this.player.x,
+      y: this.player.y,
+      z: this.player.z,
+      yaw: this.player.yaw,
+      anim,
+      present,
+    });
+  }
+
   private syncBody(): void {
     this.podium.visible = false;
     const rim = this.menuKey.userData.rim as SpotLight | undefined;
@@ -470,6 +526,8 @@ export class Game {
       }
       if (this.playing) this.syncBody();
       else this.presentMenu(dt);
+      this.publish(this.playing);
+      this.remotes.step(dt, this.playing, performance.now() / 1000);
       this.character.update({
         dt,
         speed: this.playing ? this.player.speed : 0,
@@ -488,7 +546,10 @@ export class Game {
         this.hud.setClock(formatHour(this.hours));
         this.drawMap();
         this.drawMarkers();
+        this.drawNames();
         this.adapt(dt);
+      } else {
+        for (const child of this.hud.names.children) (child as HTMLElement).hidden = true;
       }
       this.graphics.render();
       const frames = this.renderer.info.render;
@@ -661,6 +722,54 @@ export class Game {
     ctx.lineTo(ox - fx * 5 - fz * 5, oy - fz * 5 + fx * 5);
     ctx.closePath();
     ctx.fill();
+    for (const peer of this.remotes.visible()) {
+      ctx.fillStyle = '#7eb6ff';
+      ctx.beginPath();
+      ctx.arc(px(peer.x), py(peer.z), 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  private drawNames(): void {
+    const host = this.hud.names;
+    const items: Array<{ name: string; x: number; y: number; z: number; me: boolean }> = [{
+      name: this.net.name(),
+      x: this.player.x,
+      y: this.player.y + 2.05,
+      z: this.player.z,
+      me: true,
+    }];
+    for (const peer of this.remotes.visible()) {
+      items.push({ name: peer.name, x: peer.x, y: peer.y + 2.05, z: peer.z, me: false });
+    }
+    while (host.children.length < items.length) {
+      const el = document.createElement('div');
+      el.className = 'nameplate';
+      host.appendChild(el);
+    }
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    for (let i = 0; i < host.children.length; i++) {
+      const el = host.children[i] as HTMLElement;
+      const item = items[i];
+      if (!item) {
+        el.hidden = true;
+        continue;
+      }
+      this.scratch.set(item.x, item.y, item.z).project(this.camera);
+      const behind = this.scratch.z > 1;
+      const sx = (this.scratch.x * 0.5 + 0.5) * w;
+      const sy = (-this.scratch.y * 0.5 + 0.5) * h;
+      if (behind || sx < -80 || sy < -40 || sx > w + 80 || sy > h + 40) {
+        el.hidden = true;
+        continue;
+      }
+      el.hidden = false;
+      el.classList.toggle('me', item.me);
+      if (el.textContent !== item.name) el.textContent = item.name;
+      el.style.left = `${sx}px`;
+      el.style.top = `${sy}px`;
+    }
   }
 
   private drawMarkers(): void {

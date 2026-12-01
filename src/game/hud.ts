@@ -22,6 +22,7 @@ export type Hud = {
   hideHint: () => void;
   map: HTMLCanvasElement;
   markers: HTMLElement;
+  names: HTMLElement;
   setTouch: (on: boolean) => void;
   joystick: HTMLElement;
   knob: HTMLElement;
@@ -57,6 +58,7 @@ export function createHud(): Hud {
   const replayFail = must<HTMLButtonElement>('replay-fail');
   const map = must<HTMLCanvasElement>('map');
   const markers = must<HTMLElement>('markers');
+  const names = must<HTMLElement>('names');
   const joystick = must<HTMLElement>('joystick');
   const knob = must<HTMLElement>('knob');
   let toastTimer = 0;
@@ -64,6 +66,7 @@ export function createHud(): Hud {
   return {
     map,
     markers,
+    names,
     joystick,
     knob,
     setReady() {
