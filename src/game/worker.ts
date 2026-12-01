@@ -2,19 +2,16 @@ import {
   AnimationClip,
   AnimationMixer,
   BufferAttribute,
-  CanvasTexture,
   CylinderGeometry,
   Euler,
   Group,
   LoopRepeat,
   Matrix4,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   Quaternion,
   SkinnedMesh,
   SphereGeometry,
-  SRGBColorSpace,
   TorusGeometry,
   Vector3,
   type AnimationAction,
@@ -23,7 +20,6 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { brandLogo } from './brand';
 import type { Character } from './character';
 import { detectTier } from './graphics';
 
@@ -33,9 +29,9 @@ const RUN_SPEED = 12.4;
 let template: Group | null = null;
 let clips: AnimationClip[] = [];
 
-const helmetMat = new MeshStandardMaterial({ color: 0xf4f6f4, roughness: 0.32, metalness: 0.08 });
-const muffMat = new MeshStandardMaterial({ color: 0xe36f14, roughness: 0.55, metalness: 0.04 });
-const muffBand = new MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.4, metalness: 0.3 });
+const helmetMat = new MeshStandardMaterial({ color: 0xf7f8f6, roughness: 0.18, metalness: 0.22 });
+const muffMat = new MeshStandardMaterial({ color: 0xe36f14, roughness: 0.5, metalness: 0.05 });
+const muffBand = new MeshStandardMaterial({ color: 0x141618, roughness: 0.35, metalness: 0.25 });
 const glassMat = new MeshStandardMaterial({
   color: 0xd5e8f2,
   transparent: true,
@@ -45,8 +41,13 @@ const glassMat = new MeshStandardMaterial({
   depthWrite: false,
 });
 const frameMat = new MeshStandardMaterial({ color: 0x2a2e32, roughness: 0.35, metalness: 0.4 });
-const detectorMat = new MeshStandardMaterial({ color: 0xd86a22, roughness: 0.45, metalness: 0.15 });
-const radioMat = new MeshStandardMaterial({ color: 0x1b1e22, roughness: 0.4, metalness: 0.35 });
+const detectorMat = new MeshStandardMaterial({ color: 0xd86a22, roughness: 0.42, metalness: 0.18 });
+const screenMat = new MeshStandardMaterial({ color: 0x1c2420, roughness: 0.25, metalness: 0.4, emissive: 0x143028, emissiveIntensity: 0.35 });
+const radioMat = new MeshStandardMaterial({ color: 0x14171b, roughness: 0.38, metalness: 0.4 });
+const beltMat = new MeshStandardMaterial({ color: 0x6b4428, roughness: 0.42, metalness: 0.12 });
+const buckleMat = new MeshStandardMaterial({ color: 0xc5bfb2, roughness: 0.28, metalness: 0.82 });
+const ochreMat = new MeshStandardMaterial({ color: 0xc48c30, roughness: 0.78, metalness: 0.02 });
+const bandMat = new MeshStandardMaterial({ color: 0xd5dbe2, roughness: 0.22, metalness: 0.72 });
 
 function lockHips(clip: AnimationClip): void {
   for (const track of clip.tracks) {
@@ -106,7 +107,7 @@ function gear(parent: Object3D | null): Group | null {
 function add(
   parent: Group,
   geo: SphereGeometry | CylinderGeometry | RoundedBoxGeometry | TorusGeometry,
-  material: MeshStandardMaterial | MeshBasicMaterial,
+  material: MeshStandardMaterial,
   x = 0,
   y = 0,
   z = 0,
@@ -122,31 +123,6 @@ function add(
   return mesh;
 }
 
-function logoPlate(): MeshBasicMaterial {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 160;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return new MeshBasicMaterial({ color: 0xffffff });
-  ctx.fillStyle = '#f7f8f6';
-  ctx.fillRect(0, 0, 512, 160);
-  try {
-    const logo = brandLogo();
-    const h = 128;
-    const w = h * (logo.naturalWidth / logo.naturalHeight);
-    ctx.drawImage(logo, 12, 16, w, h);
-  } catch {
-    ctx.fillStyle = '#001489';
-    ctx.font = '700 48px "Barlow Condensed", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('BUTACHIMIE', 256, 80);
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  return new MeshBasicMaterial({ map: texture });
-}
-
 function srgb(r: number, g: number, b: number): [number, number, number] {
   const f = (c: number) => {
     const x = c / 255;
@@ -155,14 +131,14 @@ function srgb(r: number, g: number, b: number): [number, number, number] {
   return [f(r), f(g), f(b)];
 }
 
-const NAVY = srgb(20, 52, 138);
-const TAN = srgb(198, 146, 64);
-const BAND = srgb(176, 182, 190);
-const GLOVE = srgb(132, 134, 128);
-const BOOT = srgb(78, 54, 36);
-const BELT = srgb(96, 64, 40);
-const BUCKLE = srgb(190, 184, 160);
+const NAVY = srgb(18, 58, 158);
+const GLOVE = srgb(142, 144, 138);
+const BOOT = srgb(22, 20, 18);
+const BELT = srgb(112, 72, 40);
+const BUCKLE = srgb(198, 192, 176);
 const SKIN = srgb(214, 170, 142);
+
+type Tone = { rgb: [number, number, number]; part: number; rough: number; metal: number };
 
 function paintSurface(mesh: SkinnedMesh): void {
   const geo = mesh.geometry;
@@ -180,19 +156,6 @@ function paintSurface(mesh: SkinnedMesh): void {
   const n = new Vector3();
   const tmp = new Vector3();
   const m4 = new Matrix4();
-
-  const armAxis = (side: 'Left' | 'Right') => {
-    const a = bones.find((bone) => bone.name === `${side}Arm`);
-    const b = bones.find((bone) => bone.name === `${side}ForeArm`);
-    if (!a || !b) return null;
-    const pa = new Vector3();
-    const pb = new Vector3();
-    a.getWorldPosition(pa);
-    b.getWorldPosition(pb);
-    return { origin: pa, dir: pb.clone().sub(pa) };
-  };
-  const leftArm = armAxis('Left');
-  const rightArm = armAxis('Right');
 
   function dominant(vertex: number): string {
     let best = 0;
@@ -224,7 +187,7 @@ function paintSurface(mesh: SkinnedMesh): void {
     }
     n.normalize();
     const bone = dominant(i);
-    const tone = uniformAt(v, n, bone, leftArm, rightArm);
+    const tone = uniformAt(v, n, bone);
     colors[i * 3] = tone.rgb[0];
     colors[i * 3 + 1] = tone.rgb[1];
     colors[i * 3 + 2] = tone.rgb[2];
@@ -236,50 +199,22 @@ function paintSurface(mesh: SkinnedMesh): void {
   geo.setAttribute('jeffPack', new BufferAttribute(pack, 3));
 }
 
-function uniformAt(
-  v: Vector3,
-  n: Vector3,
-  bone: string,
-  leftArm: { origin: Vector3; dir: Vector3 } | null,
-  rightArm: { origin: Vector3; dir: Vector3 } | null,
-): { rgb: [number, number, number]; part: number; rough: number; metal: number } {
-  const head = /Head|headfront|head_end/.test(bone);
-  if (head) return { rgb: SKIN, part: 0, rough: 0.48, metal: 0 };
-  if (/neck/.test(bone)) return { rgb: SKIN, part: 1, rough: 0.5, metal: 0 };
-  if (/Hand/.test(bone)) return { rgb: GLOVE, part: 1, rough: 0.68, metal: 0.04 };
-  if (/Foot|Toe/.test(bone) || v.y < 0.13) {
-    const sole = v.y < 0.03;
-    return { rgb: sole ? [BOOT[0] * 0.45, BOOT[1] * 0.45, BOOT[2] * 0.45] : BOOT, part: 1, rough: 0.62, metal: 0.05 };
-  }
-  if (/Leg|UpLeg/.test(bone) || (v.y < 1.02 && Math.abs(v.x) < 0.28 && !/Arm|Shoulder|Spine|Hips/.test(bone))) {
-    const sign = v.x >= 0 ? 1 : -1;
-    const outer = sign * v.x > 0.1 && sign * v.x < 0.22 && v.y > 0.42 && v.y < 1.0;
-    let rgb: [number, number, number] = outer ? TAN : NAVY;
-    if (v.y > 0.36 && v.y < 0.5) rgb = [NAVY[0] * 0.78, NAVY[1] * 0.78, NAVY[2] * 0.78];
-    if (v.x > 0.03 && v.x < 0.16 && v.y > 0.6 && v.y < 0.84 && n.z > 0.2) {
-      rgb = [NAVY[0] * 0.72, NAVY[1] * 0.72, NAVY[2] * 0.72];
-    }
-    return { rgb, part: 1, rough: 0.78, metal: 0.02 };
+function cloth(rgb: [number, number, number], part: number, rough: number, metal = 0): Tone {
+  return { rgb, part, rough, metal };
+}
+
+function uniformAt(v: Vector3, n: Vector3, bone: string): Tone {
+  if (/Head|headfront|head_end/.test(bone)) return cloth(SKIN, 0, 0.5);
+  if (/neck/.test(bone)) return cloth(SKIN, 1, 0.52);
+  if (/Hand/.test(bone)) return cloth(GLOVE, 4, 0.55, 0.06);
+  if (/Foot|Toe/.test(bone) || v.y < 0.12) {
+    return cloth(v.y < 0.028 ? [BOOT[0] * 0.55, BOOT[1] * 0.55, BOOT[2] * 0.55] : BOOT, 5, 0.46, 0.08);
   }
   if (/Hips/.test(bone) && v.y > 0.9 && v.y < 1.08) {
-    const buckle = Math.abs(v.x) < 0.04 && n.z > 0.3;
-    return { rgb: buckle ? BUCKLE : BELT, part: 1, rough: buckle ? 0.35 : 0.55, metal: buckle ? 0.6 : 0.08 };
+    const buckle = Math.abs(v.x) < 0.035 && n.z > 0.25;
+    return buckle ? cloth(BUCKLE, 7, 0.25, 0.82) : cloth(BELT, 6, 0.42, 0.1);
   }
-  const arm = bone.startsWith('Left') ? leftArm : bone.startsWith('Right') ? rightArm : null;
-  if (arm && /Arm|Shoulder/.test(bone)) {
-    const along = v.clone().sub(arm.origin).dot(arm.dir) / Math.max(1e-4, arm.dir.lengthSq());
-    if (/^LeftArm$|^RightArm$/.test(bone) && along > 0.28 && along < 0.62) {
-      return { rgb: BAND, part: 1, rough: 0.28, metal: 0.62 };
-    }
-    if (/Shoulder/.test(bone) || along < 0.34) return { rgb: TAN, part: 1, rough: 0.74, metal: 0.02 };
-    return { rgb: NAVY, part: 1, rough: 0.78, metal: 0.02 };
-  }
-  let rgb: [number, number, number] = v.y > 1.36 && Math.abs(v.x) < 0.34 ? TAN : NAVY;
-  if (Math.abs(v.x) < 0.012 && n.z > 0.45 && v.y > 1.05 && v.y < 1.5) rgb = [NAVY[0] * 0.35, NAVY[1] * 0.35, NAVY[2] * 0.35];
-  if (n.z > 0.4 && v.y > 1.18 && v.y < 1.36 && Math.abs(Math.abs(v.x) - 0.09) < 0.04) {
-    rgb = [NAVY[0] * 0.7, NAVY[1] * 0.7, NAVY[2] * 0.7];
-  }
-  return { rgb, part: 1, rough: 0.76, metal: 0.02 };
+  return cloth(NAVY, 1, 0.84);
 }
 
 function dressMaterial(mesh: SkinnedMesh): void {
@@ -299,8 +234,10 @@ function dressMaterial(mesh: SkinnedMesh): void {
     roughness: 0.55,
     metalness: 0.02,
   });
-  material.customProgramCacheKey = () => 'jeff-worker-v7';
+  const detail = detectTier() === 'bas' ? 0 : 1;
+  material.customProgramCacheKey = () => `jeff-worker-v8-${detail}`;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uJeffDetail = { value: detail };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -326,6 +263,7 @@ function dressMaterial(mesh: SkinnedMesh): void {
       .replace(
         '#include <common>',
         `#include <common>
+         uniform float uJeffDetail;
          varying vec3 vJeffColor;
          varying vec3 vJeffPos;
          varying float vJeffPart;
@@ -336,8 +274,19 @@ function dressMaterial(mesh: SkinnedMesh): void {
         '#include <map_fragment>',
         `#include <map_fragment>
          if (vJeffPart > 0.5) {
-           float weave = 0.93 + 0.07 * sin(vJeffPos.x * 170.0) * sin(vJeffPos.y * 150.0);
+           float weave = 1.0;
+           if (uJeffDetail > 0.5 && vJeffPart < 2.5) {
+             weave = 0.985 + 0.015 * sin(vJeffPos.x * 240.0) * sin(vJeffPos.y * 240.0);
+           }
            diffuseColor.rgb = vJeffColor * weave;
+         }`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         if (uJeffDetail > 0.5 && vJeffPart > 0.5 && vJeffPart < 2.5) {
+           float seam = sin(vJeffPos.y * 36.0);
+           normal = normalize(normal + vec3(dFdx(seam), dFdy(seam), 0.0) * 0.22);
          }`,
       )
       .replace(
@@ -365,10 +314,10 @@ function dress(root: Object3D): void {
     add(head, new CylinderGeometry(0.132, 0.118, 0.016, 24), helmetMat, 0, 0.118, 0.01);
     add(head, new RoundedBoxGeometry(0.16, 0.012, 0.09, 2, 0.004), helmetMat, 0, 0.112, 0.09, -0.35);
     const cup = new CylinderGeometry(0.046, 0.05, 0.038, 16);
-    add(head, cup, muffMat, 0.1, 0.09, 0.015, 0, 0, Math.PI / 2);
-    add(head, cup, muffMat, -0.1, 0.09, 0.015, 0, 0, Math.PI / 2);
-    add(head, new CylinderGeometry(0.03, 0.03, 0.012, 12), muffBand, 0.118, 0.09, 0.015, 0, 0, Math.PI / 2);
-    add(head, new CylinderGeometry(0.03, 0.03, 0.012, 12), muffBand, -0.118, 0.09, 0.015, 0, 0, Math.PI / 2);
+    add(head, cup, muffBand, 0.1, 0.09, 0.015, 0, 0, Math.PI / 2);
+    add(head, cup, muffBand, -0.1, 0.09, 0.015, 0, 0, Math.PI / 2);
+    add(head, new CylinderGeometry(0.034, 0.034, 0.012, 12), muffMat, 0.112, 0.09, 0.02, 0, 0, Math.PI / 2);
+    add(head, new CylinderGeometry(0.034, 0.034, 0.012, 12), muffMat, -0.112, 0.09, 0.02, 0, 0, Math.PI / 2);
     add(head, new RoundedBoxGeometry(0.16, 0.2, 0.012, 1, 0.004), muffMat, 0, 0.0, -0.105);
     for (const x of [-0.034, 0.034]) {
       const lens = add(head, new RoundedBoxGeometry(0.052, 0.036, 0.006, 2, 0.002), glassMat, x, 0.105, 0.132);
@@ -378,15 +327,52 @@ function dress(root: Object3D): void {
     }
     add(head, new RoundedBoxGeometry(0.02, 0.006, 0.008, 1, 0.002), frameMat, 0, 0.105, 0.134);
   }
+  for (const side of ['Left', 'Right'] as const) {
+    const pad = gear(findBone(root, `${side}Shoulder`));
+    if (pad) {
+      const cap = add(pad, new SphereGeometry(0.11, 16, 12), ochreMat, 0, 0.02, 0);
+      cap.scale.set(1.15, 0.45, 0.9);
+    }
+    const arm = findBone(root, `${side}Arm`);
+    const fore = findBone(root, `${side}ForeArm`);
+    const host = gear(arm);
+    if (arm && fore && host) {
+      const a = new Vector3();
+      const b = new Vector3();
+      arm.getWorldPosition(a);
+      fore.getWorldPosition(b);
+      const q = new Quaternion();
+      arm.getWorldQuaternion(q);
+      const localDir = b.sub(a).normalize().applyQuaternion(q.invert());
+      const ring = new Mesh(new CylinderGeometry(0.078, 0.078, 0.05, 18), bandMat);
+      ring.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), localDir);
+      ring.position.copy(localDir.clone().multiplyScalar(0.11));
+      ring.castShadow = true;
+      host.add(ring);
+    }
+  }
+  for (const side of ['Left', 'Right'] as const) {
+    const thigh = gear(findBone(root, `${side}UpLeg`));
+    if (!thigh) continue;
+    const sign = side === 'Left' ? 1 : -1;
+    add(thigh, new RoundedBoxGeometry(0.035, 0.18, 0.11, 1, 0.004), ochreMat, sign * 0.07, -0.22, 0.04);
+  }
+  const mic = gear(findBone(root, 'RightShoulder'));
+  if (mic) add(mic, new RoundedBoxGeometry(0.04, 0.055, 0.018, 1, 0.003), radioMat, 0, -0.04, 0.06);
   if (chest) {
-    const plate = add(chest, new RoundedBoxGeometry(0.09, 0.03, 0.004, 1, 0.001), logoPlate(), 0.07, 0.02, 0.155);
-    plate.castShadow = false;
-    const detector = add(chest, new RoundedBoxGeometry(0.042, 0.068, 0.016, 2, 0.003), detectorMat, 0.075, 0.09, 0.158);
-    const screen = new Mesh(new RoundedBoxGeometry(0.028, 0.022, 0.004, 1, 0.001), radioMat);
+    const detector = add(chest, new RoundedBoxGeometry(0.046, 0.072, 0.018, 2, 0.003), detectorMat, 0.08, 0.1, 0.16);
+    const screen = new Mesh(new RoundedBoxGeometry(0.026, 0.02, 0.004, 1, 0.001), screenMat);
     screen.position.set(0, 0.012, 0.01);
     detector.add(screen);
-    add(chest, new RoundedBoxGeometry(0.028, 0.05, 0.016, 2, 0.002), radioMat, -0.07, 0.1, 0.155);
-    add(chest, new TorusGeometry(0.018, 0.004, 6, 10), radioMat, -0.055, 0.06, 0.15, Math.PI / 2, 0, 0);
+    for (let i = 0; i < 5; i++) {
+      add(chest, new TorusGeometry(0.016, 0.0035, 6, 12), radioMat, -0.1, 0.08 - i * 0.045, 0.145, Math.PI / 2, 0, 0);
+    }
+  }
+  const hips = gear(findBone(root, 'Hips'));
+  if (hips) {
+    add(hips, new RoundedBoxGeometry(0.32, 0.045, 0.16, 2, 0.006), beltMat, 0, 0.02, 0.02);
+    add(hips, new RoundedBoxGeometry(0.055, 0.04, 0.012, 1, 0.002), buckleMat, 0, 0.02, 0.1);
+    add(hips, new RoundedBoxGeometry(0.04, 0.11, 0.03, 1, 0.004), radioMat, -0.16, -0.04, 0.06);
   }
 }
 
