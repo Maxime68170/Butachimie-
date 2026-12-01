@@ -32,6 +32,8 @@ import {
   stripeMaterial,
   windowMaterial,
 } from './materials';
+import { createControlRoom } from './controlroom';
+import { createPicket } from './picket';
 import { outsideDist, terrainHeight, terrainMesh } from './terrain';
 
 export type Spot = { x: number; y: number; z: number; yaw: number };
@@ -407,31 +409,7 @@ export function buildWorld(): World {
   batch.cyl(mats.whitePaint, stack.x, stack.h - 2.5, stack.z, 1.22, 1.1, 10, 'none');
   col.addCyl(stack.x, stack.z, 1.2, 0, stack.h);
 
-  const bx0 = -90;
-  const bx1 = -48;
-  const bz0 = 44;
-  const bz1 = 64;
-  const bh = 7.4;
-  batch.box(mats.navy, (bx0 + bx1) / 2, bh / 2, (bz0 + bz1) / 2, bx1 - bx0, bh, bz1 - bz0, 'both');
-  col.addBox(bx0, bx1, 0, bh, bz0, bz1);
-  slab(bx0, -45.4, bz0, bz1, bh, mats.concrete, 0.16);
-  plane(windows, bx1 + 0.08, 3.7, (bz0 + bz1) / 2, bz1 - bz0 - 1, 5.4, -Math.PI / 2);
-  plane(windows, (bx0 + bx1) / 2, 3.7, bz1 + 0.08, bx1 - bx0 - 2, 5.4, 0);
-  plane(windows, bx0 - 0.08, 3.7, (bz0 + bz1) / 2, bz1 - bz0 - 1, 5.4, Math.PI / 2);
-  sign(textures.control, bx1 + 0.2, 2.3, 52, 3.2, 0.9, -Math.PI / 2);
-  batch.box(mats.steelDark, -60, bh + 0.35, 50, 2.2, 0.5, 1.2, 'none');
-  batch.cyl(mats.steel, -70, bh + 1.3, 60, 0.06, 2.6, 5, 'none');
-  const roofSteps = Math.ceil(bh / RISE);
-  const roofStair = stairs('nx', -45.4 + roofSteps * TREAD, 0, 58, roofSteps);
-  rail(bx0, bz0, bx1, bz0, bh);
-  rail(bx0, bz1, -46.6, bz1, bh);
-  rail(bx0, bz0, bx0, bz1, bh);
-  rail(-45.4, 56.6, -45.4, bz1, bh);
-  cp('roof', 'Toit de la salle de contrôle', -70, bh, 54, 0);
-  batch.box(mats.whitePaint, -40, 0.9, 52, 2.2, 1.8, 4.4, 'both');
-  batch.box(mats.black, -40, 0.45, 50.2, 0.7, 0.7, 0.3, 'none');
-  batch.box(mats.black, -40, 0.45, 53.8, 0.7, 0.7, 0.3, 'none');
-  col.addBox(-41.2, -38.8, 0, 1.9, 49.6, 54.4);
+  cp('roof', 'Salle de contrôle', 15, 0, 78, Math.PI / 2);
 
   const wx0 = 24;
   const wx1 = 62;
@@ -506,7 +484,6 @@ export function buildWorld(): World {
   }
   batch.box(stripes, -12, 0.45, 14, 0.4, 0.9, 2.2, 'none');
   batch.box(stripes, 12, 0.45, 14, 0.4, 0.9, 2.2, 'none');
-  batch.box(mats.red, bx1 + 0.3, 1.1, 60, 0.25, 0.7, 0.4, 'none');
 
   const trunk = new InstancedMesh(new CylinderGeometry(0.18, 0.26, 1, 5), mats.trunk, 28);
   const crown = new InstancedMesh(new IcosahedronGeometry(1.1, 0), mats.foliage, 28);
@@ -588,7 +565,9 @@ export function buildWorld(): World {
     flame: { x: flare.x, y: flare.h + 0.4, z: flare.z },
     lamps,
   });
-  group.add(signs, decals, checkpoints.object, fx.object);
+  const room = createControlRoom(col);
+  const picket = createPicket(col);
+  group.add(signs, decals, checkpoints.object, fx.object, room.object, picket.object);
 
   return {
     group,
@@ -602,7 +581,8 @@ export function buildWorld(): World {
     update(dt, night) {
       checkpoints.update(dt);
       fx.update(dt, night);
-      void roofStair;
+      room.update(dt);
+      picket.update(dt);
     },
   };
 }

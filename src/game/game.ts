@@ -9,17 +9,19 @@ import {
 } from 'three';
 import type { AudioBus } from './audio';
 import { createCharacter } from './character';
-import { formatHour } from './math';
+import { damp, dampAngle, formatHour } from './math';
 import type { Hud } from './hud';
 import { createInput, type FrameInput } from './input';
 import { mobile, params } from './params';
 import { createPlayer } from './player';
+import { ROOM } from './controlroom';
 import { buildWorld } from './plant';
 import { clearSave, loadSave, writeSave } from './save';
 import { aimFill, createAtmosphere } from './sky';
 
-const DAY_SECONDS = 12 * 60;
-const ZERO_INPUT: FrameInput = { moveX: 0, moveY: 0, mag: 0, run: false, jump: false, lookX: 0, lookY: 0 };
+const ZERO_INPUT: FrameInput = {
+  moveX: 0, moveY: 0, mag: 0, run: false, jump: false, lookX: 0, lookY: 0, lookHeld: false,
+};
 
 export type DebugAPI = {
   ready: boolean;
@@ -30,6 +32,7 @@ export type DebugAPI = {
   y: number;
   z: number;
   yaw: number;
+  cam: number;
   count: number;
   total: number;
   grounded: boolean;
@@ -50,9 +53,13 @@ export class Game {
   private readonly atmosphere;
   private readonly input;
   private playing = false;
-  private hours = params.hour;
-  private camYaw = 0.18;
-  private camPitch = 0.48;
+  private hours = 10.5;
+  private camYaw = 0;
+  private followYaw = 0;
+  private lookYaw = 0;
+  private lookHold = 0;
+  private camPitch = 0.42;
+  private readonly restPitch = 0.42;
   private readonly camPos = new Vector3();
   private readonly look = new Vector3();
   private readonly desired = new Vector3();
@@ -101,6 +108,8 @@ export class Game {
     });
     const spawn = this.world.spots.spawn;
     this.player = createPlayer(spawn.x, spawn.z, spawn.yaw, this.world.collision);
+    this.followYaw = spawn.yaw + Math.PI;
+    this.camYaw = this.followYaw;
     this.input = createInput(hud.joystick, hud.knob);
     this.hud.setCount(this.collectedCount(), this.world.checkpoints.defs.length);
     this.syncBody();
@@ -118,6 +127,7 @@ export class Game {
         y: this.player.y,
         z: this.player.z,
         yaw: this.player.yaw,
+        cam: this.camYaw,
         count: this.collectedCount(),
         total: this.world.checkpoints.defs.length,
         grounded: true,
@@ -127,7 +137,9 @@ export class Game {
         jump: () => this.input.pulseJump(),
         place: (x, y, z, camYaw) => {
           this.player.place(x, y, z);
-          if (camYaw !== undefined) this.camYaw = camYaw;
+          this.lookYaw = 0;
+          this.followYaw = this.player.yaw + Math.PI;
+          this.camYaw = camYaw ?? this.followYaw;
           this.syncBody();
         },
       };
@@ -139,6 +151,7 @@ export class Game {
         y: { get: () => this.player.y },
         z: { get: () => this.player.z },
         yaw: { get: () => this.player.yaw },
+        cam: { get: () => this.camYaw },
         count: { get: () => this.collectedCount() },
         grounded: { get: () => this.player.grounded },
       });
@@ -157,8 +170,8 @@ export class Game {
     this.hud.setClock(formatHour(this.hours));
     this.hud.showHint(
       touch
-        ? 'Gauche : se déplacer · droite : caméra · bouton : sauter. Joystick à fond : courir.'
-        : 'ZQSD ou WASD, Maj pour courir, souris pour la caméra, Espace pour sauter.',
+        ? 'Joystick à gauche : avancer. Glisser à droite pour regarder autour, la caméra revient derrière vous.'
+        : 'ZQSD ou WASD, Maj pour courir. La souris regarde autour, puis la caméra revient dans le dos. Espace : sauter.',
     );
     window.setTimeout(() => this.hud.hideHint(), 8000);
     if (this.collectedCount() === this.world.checkpoints.defs.length) this.hud.complete(true);
@@ -177,7 +190,9 @@ export class Game {
     this.world.checkpoints.defs.forEach((_, index) => this.world.checkpoints.setCollected(index, false));
     const spawn = this.world.spots.spawn;
     this.player.place(spawn.x, 0, spawn.z, spawn.yaw);
-    this.camYaw = 0.18;
+    this.lookYaw = 0;
+    this.followYaw = spawn.yaw + Math.PI;
+    this.camYaw = this.followYaw;
     this.hud.complete(false);
     this.hud.setCount(0, this.world.checkpoints.defs.length);
     this.syncBody();
@@ -205,15 +220,26 @@ export class Game {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     if (!document.hidden) {
-      if (!params.shot) this.hours = (this.hours + (dt / DAY_SECONDS) * 24) % 24;
       this.cinematic += dt;
       if (this.playing) this.playTime += dt;
       const input = this.playing ? this.input.read() : ZERO_INPUT;
       if (this.playing) {
-        const sens = input.lookX && window.matchMedia('(pointer: coarse)').matches ? 0.005 : 0.0032;
-        this.camYaw -= input.lookX * sens;
-        this.camPitch = Math.max(0.18, Math.min(1.15, this.camPitch + input.lookY * sens));
+        const sens = window.matchMedia('(pointer: coarse)').matches ? 0.0055 : 0.003;
+        const looking = input.lookHeld || Math.abs(input.lookX) + Math.abs(input.lookY) > 0;
+        if (looking) {
+          this.lookYaw = Math.max(-1.15, Math.min(1.15, this.lookYaw - input.lookX * sens));
+          this.camPitch = Math.max(0.22, Math.min(1.05, this.camPitch + input.lookY * sens));
+          this.lookHold = 0.35;
+        } else {
+          this.lookHold = Math.max(0, this.lookHold - dt);
+        }
+        if (!looking && this.lookHold <= 0) {
+          this.lookYaw = dampAngle(this.lookYaw, 0, 5, dt);
+          this.camPitch = damp(this.camPitch, this.restPitch, 2.4, dt);
+        }
         this.player.step(dt, input, this.world.collision, this.camYaw);
+        this.followYaw = dampAngle(this.followYaw, this.player.yaw + Math.PI, 7, dt);
+        this.camYaw = this.followYaw + this.lookYaw;
         this.collect();
       }
       this.syncBody();
@@ -283,7 +309,8 @@ export class Game {
       this.desired.set(Math.sin(ang) * 78, 32 + Math.sin(this.cinematic * 0.2) * 4, Math.cos(ang) * 48);
       this.look.set(0, 6, -8);
     } else {
-      const dist = 6.6;
+      const inside = px > ROOM.minX + 0.4 && px < ROOM.maxX - 0.4 && pz > ROOM.minZ + 0.4 && pz < ROOM.maxZ - 0.4;
+      const dist = inside ? 2.7 : 6.6;
       const cp = Math.cos(this.camPitch);
       this.desired.set(
         px + Math.sin(this.camYaw) * cp * dist,

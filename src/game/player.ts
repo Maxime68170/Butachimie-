@@ -4,8 +4,8 @@ import { dampAngle } from './math';
 
 const GRAVITY = 20;
 const JUMP = 7.05;
-const WALK = 3.45;
-const RUN = 6.7;
+const WALK = 6.2;
+const RUN = 12.4;
 
 export type Player = {
   x: number;
@@ -137,7 +137,7 @@ export function createPlayer(x0: number, z0: number, yaw0: number, col: Collisio
 
     if (player.speed > 0.45 && mag > 0.1) {
       const facing = Math.atan2(player.vx, player.vz);
-      player.yaw = dampAngle(player.yaw, facing, 12, dt);
+      player.yaw = dampAngle(player.yaw, facing, 16, dt);
     }
   }
 

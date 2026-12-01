@@ -153,6 +153,7 @@ body.touch .hint-keys { display: none; }
 @keyframes pop { from { transform: scale(1.06); } to { transform: none; } }
 
 #clock {
+  display: none;
   position: absolute;
   top: calc(86px + env(safe-area-inset-top));
   left: calc(12px + env(safe-area-inset-left));

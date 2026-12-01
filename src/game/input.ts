@@ -6,6 +6,8 @@ export type FrameInput = {
   jump: boolean;
   lookX: number;
   lookY: number;
+  /** Finger or mouse button is holding a look drag. */
+  lookHeld: boolean;
 };
 
 type Stick = { x: number; y: number; mag: number; active: boolean };
@@ -178,6 +180,7 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
         mag = Math.min(1, Math.hypot(mx, my));
         run = run || virtual.run;
       }
+      const lookHeld = [...pointers.values()].some((p) => p.zone === 'look');
       const frame: FrameInput = {
         moveX: mx,
         moveY: my,
@@ -186,6 +189,7 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
         jump: jumpEdge,
         lookX,
         lookY,
+        lookHeld,
       };
       jumpEdge = false;
       lookX = 0;

@@ -1,24 +1,33 @@
 import {
+  AnimationClip,
+  AnimationMixer,
+  BufferGeometry,
   CanvasTexture,
+  CapsuleGeometry,
   CatmullRomCurve3,
   CircleGeometry,
   CylinderGeometry,
   DoubleSide,
+  Euler,
   Group,
+  LoopRepeat,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
+  Quaternion,
+  QuaternionKeyframeTrack,
   SphereGeometry,
   SRGBColorSpace,
   TorusGeometry,
   TubeGeometry,
   Vector3,
+  VectorKeyframeTrack,
+  type AnimationAction,
   type Material,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mats } from './materials';
-import { damp } from './math';
 
 export type AnimState = {
   dt: number;
@@ -29,19 +38,16 @@ export type AnimState = {
   running: boolean;
 };
 
-const HIP = 0.98;
-const THIGH = 0.4;
-const SHIN = 0.39;
-const UPPER = 0.3;
-const FORE = 0.26;
+const WALK_SPEED = 6.2;
+const RUN_SPEED = 12.4;
 
-function part(
+function add(
   parent: Object3D,
-  geo: SphereGeometry | CylinderGeometry | RoundedBoxGeometry | CircleGeometry | TorusGeometry | TubeGeometry,
+  geo: BufferGeometry,
   material: Material,
-  x: number,
-  y: number,
-  z: number,
+  x = 0,
+  y = 0,
+  z = 0,
   rx = 0,
   ry = 0,
   rz = 0,
@@ -55,11 +61,12 @@ function part(
   return mesh;
 }
 
-function pivot(parent: Object3D, x: number, y: number, z: number): Group {
-  const group = new Group();
-  group.position.set(x, y, z);
-  parent.add(group);
-  return group;
+function bone(parent: Object3D, name: string, x: number, y: number, z: number): Group {
+  const joint = new Group();
+  joint.name = name;
+  joint.position.set(x, y, z);
+  parent.add(joint);
+  return joint;
 }
 
 function nameTape(): MeshBasicMaterial {
@@ -70,11 +77,11 @@ function nameTape(): MeshBasicMaterial {
   if (!ctx) return new MeshBasicMaterial({ color: 0x102a78 });
   ctx.fillStyle = '#102a78';
   ctx.fillRect(0, 0, 256, 96);
-  ctx.strokeStyle = '#e2b31c';
+  ctx.strokeStyle = '#faca30';
   ctx.lineWidth = 8;
   ctx.strokeRect(8, 8, 240, 80);
   ctx.fillStyle = '#f4d56a';
-  ctx.font = '700 58px "Barlow Condensed", "Arial Narrow", sans-serif';
+  ctx.font = '700 54px "Barlow Condensed", "Arial Narrow", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('MAXIME', 128, 52);
@@ -83,306 +90,365 @@ function nameTape(): MeshBasicMaterial {
   return new MeshBasicMaterial({ map: texture });
 }
 
+function quatOf(x: number, y: number, z: number, out: number[]): void {
+  const q = new Quaternion().setFromEuler(new Euler(x, y, z));
+  out.push(q.x, q.y, q.z, q.w);
+}
+
+function rotTrack(name: string, times: number[], samples: Array<[number, number, number]>): QuaternionKeyframeTrack {
+  const values: number[] = [];
+  for (const [x, y, z] of samples) quatOf(x, y, z, values);
+  return new QuaternionKeyframeTrack(`${name}.quaternion`, times, values);
+}
+
+function sampleCycle(steps: number, fn: (t: number) => [number, number, number]): { times: number[]; samples: Array<[number, number, number]> } {
+  const times: number[] = [];
+  const samples: Array<[number, number, number]> = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    times.push(t);
+    samples.push(fn(t));
+  }
+  return { times, samples };
+}
+
 export type Character = {
   root: Group;
   setYaw: (yaw: number) => void;
   update: (state: AnimState) => void;
 };
 
-export function createCharacter(): Character {
+export type PersonStyle = {
+  cloth?: MeshStandardMaterial;
+  skin?: MeshStandardMaterial;
+  hair?: MeshStandardMaterial;
+  shoes?: MeshStandardMaterial;
+  accent?: MeshStandardMaterial;
+  /** Full PPE and the MAXIME tag. Strikers pass false. */
+  gear?: boolean;
+  vest?: MeshStandardMaterial;
+  scale?: number;
+  pose?: 'idle' | 'cheer' | 'sit';
+  simple?: boolean;
+};
+
+export function createCharacter(style: PersonStyle = {}): Character {
+  const cloth = style.cloth ?? mats.royal;
+  const skin = style.skin ?? mats.skin;
+  const hair = style.hair ?? mats.beard;
+  const shoes = style.shoes ?? mats.boot;
+  const accent = style.accent ?? mats.mustard;
+  const gear = style.gear !== false;
+  const forced = style.pose ?? null;
   const root = new Group();
   const yaw = new Group();
   root.add(yaw);
+  const rig = new Group();
+  rig.name = 'Rig';
+  yaw.add(rig);
 
-  const hips = pivot(yaw, 0, HIP, 0);
-  const torso = pivot(hips, 0, 0.02, 0);
+  const hips = bone(rig, 'Hips', 0, 0.96, 0);
+  const spine = bone(hips, 'Spine', 0, 0.1, 0);
+  const chest = bone(spine, 'Chest', 0, 0.16, 0);
+  const neck = bone(chest, 'Neck', 0, 0.2, 0);
+  const head = bone(neck, 'Head', 0, 0.06, 0.01);
 
-  const torsoGeo = new RoundedBoxGeometry(0.46, 0.5, 0.27, 2, 0.05);
-  part(torso, torsoGeo, mats.royal, 0, 0.26, 0);
-  part(torso, new RoundedBoxGeometry(0.4, 0.14, 0.24, 2, 0.03), mats.royalDark, 0, 0.02, 0);
+  const armL = bone(chest, 'UpperArmL', 0.2, 0.14, 0);
+  const foreL = bone(armL, 'LowerArmL', 0, -0.29, 0);
+  const handL = bone(foreL, 'HandL', 0, -0.26, 0);
+  const armR = bone(chest, 'UpperArmR', -0.2, 0.14, 0);
+  const foreR = bone(armR, 'LowerArmR', 0, -0.29, 0);
+  const handR = bone(foreR, 'HandR', 0, -0.26, 0);
 
-  const shoulder = new RoundedBoxGeometry(0.22, 0.13, 0.29, 2, 0.03);
-  part(torso, shoulder, mats.mustard, 0.15, 0.45, 0);
-  part(torso, shoulder, mats.mustard, -0.15, 0.45, 0);
-  part(torso, new RoundedBoxGeometry(0.28, 0.14, 0.08, 1, 0.02), mats.mustard, 0, 0.44, -0.11);
+  const upL = bone(hips, 'UpperLegL', 0.1, -0.04, 0);
+  const loL = bone(upL, 'LowerLegL', 0, -0.42, 0);
+  const footL = bone(loL, 'FootL', 0, -0.4, 0);
+  const upR = bone(hips, 'UpperLegR', -0.1, -0.04, 0);
+  const loR = bone(upR, 'LowerLegR', 0, -0.42, 0);
+  const footR = bone(loR, 'FootR', 0, -0.4, 0);
+
+  if (style.simple) {
+    add(spine, new CapsuleGeometry(0.16, 0.26, 3, 8), cloth, 0, 0.1, 0.02).scale.set(1.15, 1, 0.82);
+    add(head, new SphereGeometry(0.105, 14, 10), skin, 0, 0.02, 0.01);
+    add(head, new SphereGeometry(0.1, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.52), hair, 0, 0.055, -0.01);
+    if (style.vest) {
+      const vest = new RoundedBoxGeometry(0.36, 0.42, 0.05, 1, 0.01);
+      add(chest, vest, style.vest, 0, 0.0, 0.12);
+      add(chest, vest, style.vest, 0, 0.0, -0.12);
+    }
+    const arm = new CapsuleGeometry(0.055, 0.24, 3, 7);
+    const fore = new CapsuleGeometry(0.048, 0.2, 3, 7);
+    const thigh = new CapsuleGeometry(0.072, 0.28, 3, 7);
+    const shin = new CapsuleGeometry(0.055, 0.26, 3, 7);
+    add(armL, arm, cloth, 0, -0.16, 0);
+    add(armR, arm, cloth, 0, -0.16, 0);
+    add(foreL, fore, cloth, 0, -0.14, 0);
+    add(foreR, fore, cloth, 0, -0.14, 0);
+    add(handL, new SphereGeometry(0.045, 8, 6), skin, 0, -0.02, 0.02);
+    add(handR, new SphereGeometry(0.045, 8, 6), skin, 0, -0.02, 0.02);
+    add(upL, thigh, cloth, 0, -0.2, 0);
+    add(upR, thigh, cloth, 0, -0.2, 0);
+    add(loL, shin, cloth, 0, -0.18, 0);
+    add(loR, shin, cloth, 0, -0.18, 0);
+    add(footL, new RoundedBoxGeometry(0.1, 0.08, 0.18, 1, 0.02), shoes, 0, 0.02, 0.05);
+    add(footR, new RoundedBoxGeometry(0.1, 0.08, 0.18, 1, 0.02), shoes, 0, 0.02, 0.05);
+  } else {
+  const jacket = new CapsuleGeometry(0.15, 0.28, 6, 16);
+
+  add(hips, new SphereGeometry(0.13, 18, 14), cloth, 0, 0.02, 0).scale.set(1.35, 0.72, 1.05);
+  add(spine, jacket, cloth, 0, 0.08, 0.01).scale.set(1.28, 1, 0.92);
+  add(chest, new SphereGeometry(0.16, 20, 14), cloth, 0, 0.02, 0.02).scale.set(1.22, 0.78, 0.78);
+  if (gear) {
+  add(chest, new CapsuleGeometry(0.07, 0.08, 4, 12), accent, 0.16, 0.1, 0).scale.set(1.1, 0.7, 1.15);
+  add(chest, new CapsuleGeometry(0.07, 0.08, 4, 12), accent, -0.16, 0.1, 0).scale.set(1.1, 0.7, 1.15);
   const collarMat = mats.mustard.clone();
   collarMat.side = DoubleSide;
-  part(torso, new CylinderGeometry(0.11, 0.125, 0.07, 14, 1, true), collarMat, 0, 0.52, 0);
+  add(neck, new CylinderGeometry(0.075, 0.09, 0.07, 16, 1, true), collarMat, 0, -0.02, 0);
+  add(chest, new RoundedBoxGeometry(0.1, 0.07, 0.025, 2, 0.01), mats.royalDark, -0.08, -0.02, 0.14);
+  add(chest, new RoundedBoxGeometry(0.1, 0.07, 0.025, 2, 0.01), mats.royalDark, 0.08, -0.02, 0.14);
 
-  part(torso, new RoundedBoxGeometry(0.012, 0.28, 0.012, 1, 0.002), mats.royalDark, 0, 0.28, 0.138);
-  part(torso, new RoundedBoxGeometry(0.1, 0.08, 0.02, 1, 0.008), mats.royalDark, -0.1, 0.22, 0.14);
-  part(torso, new RoundedBoxGeometry(0.1, 0.08, 0.02, 1, 0.008), mats.royalDark, 0.1, 0.22, 0.14);
+  const tag = add(chest, new RoundedBoxGeometry(0.11, 0.04, 0.008, 1, 0.004), nameTape(), 0.02, 0.08, 0.145);
+  tag.castShadow = false;
 
-  const tape = part(torso, new RoundedBoxGeometry(0.12, 0.045, 0.008, 1, 0.004), nameTape(), 0.0, 0.4, 0.142);
-  tape.castShadow = false;
+  const detector = new Group();
+  detector.position.set(-0.09, 0.02, 0.15);
+  chest.add(detector);
+  add(detector, new RoundedBoxGeometry(0.08, 0.12, 0.032, 2, 0.008), mats.orange);
+  const screen = new MeshStandardMaterial({ color: 0x102018, emissive: 0x1f8a45, emissiveIntensity: 0.9, roughness: 0.25 });
+  add(detector, new RoundedBoxGeometry(0.05, 0.036, 0.006, 1, 0.002), screen, 0, 0.02, 0.018).castShadow = false;
+  add(detector, new CylinderGeometry(0.008, 0.008, 0.01, 8), mats.black, -0.016, -0.03, 0.02, Math.PI / 2);
+  add(detector, new CylinderGeometry(0.008, 0.008, 0.01, 8), mats.black, 0.016, -0.03, 0.02, Math.PI / 2);
 
-  const detector = pivot(torso, -0.1, 0.32, 0.15);
-  part(detector, new RoundedBoxGeometry(0.085, 0.125, 0.034, 1, 0.008), mats.orange, 0, 0, 0);
-  const screenMat = new MeshStandardMaterial({
-    color: 0x102018,
-    emissive: 0x1f8a45,
-    emissiveIntensity: 0.85,
-    roughness: 0.3,
-  });
-  part(detector, new RoundedBoxGeometry(0.052, 0.038, 0.008, 1, 0.002), screenMat, 0, 0.02, 0.018);
-  part(detector, new CylinderGeometry(0.008, 0.008, 0.01, 8), mats.black, -0.018, -0.03, 0.02, Math.PI / 2, 0, 0);
-  part(detector, new CylinderGeometry(0.008, 0.008, 0.01, 8), mats.black, 0.018, -0.03, 0.02, Math.PI / 2, 0, 0);
-  part(detector, new RoundedBoxGeometry(0.03, 0.02, 0.012, 1, 0.002), mats.buckle, 0, 0.07, 0);
-
-  const mic = pivot(torso, 0.1, 0.34, 0.15);
-  part(mic, new RoundedBoxGeometry(0.055, 0.09, 0.03, 1, 0.006), mats.black, 0, 0, 0);
-  part(mic, new CylinderGeometry(0.012, 0.012, 0.012, 8), mats.steelDark, 0, 0.01, 0.018, Math.PI / 2, 0, 0);
-  part(mic, new CylinderGeometry(0.008, 0.008, 0.01, 8), mats.steelDark, 0, -0.018, 0.018, Math.PI / 2, 0, 0);
+  const mic = new Group();
+  mic.position.set(0.09, 0.04, 0.15);
+  chest.add(mic);
+  add(mic, new RoundedBoxGeometry(0.05, 0.085, 0.028, 2, 0.006), mats.black);
+  add(mic, new CylinderGeometry(0.012, 0.012, 0.01, 10), mats.steelDark, 0, 0.01, 0.016, Math.PI / 2);
 
   const coil: Vector3[] = [];
-  for (let i = 0; i <= 22; i++) {
-    const t = i / 22;
-    const ang = t * Math.PI * 2 * 6;
-    coil.push(new Vector3(0.1 + t * 0.1 + Math.cos(ang) * 0.018, 0.3 - t * 0.3, 0.16 + Math.sin(ang) * 0.018));
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    const ang = t * Math.PI * 2 * 6.5;
+    coil.push(new Vector3(0.09 + t * 0.08 + Math.cos(ang) * 0.016, 0.0 - t * 0.28, 0.16 + Math.sin(ang) * 0.016));
   }
-  const cord = new TubeGeometry(new CatmullRomCurve3(coil), 40, 0.007, 5, false);
-  const cordMesh = part(torso, cord, mats.black, 0, 0, 0);
-  cordMesh.castShadow = false;
+  const cord = add(chest, new TubeGeometry(new CatmullRomCurve3(coil), 48, 0.006, 6, false), mats.black);
+  cord.castShadow = false;
 
-  const flapMat = mats.orange;
-  part(torso, new RoundedBoxGeometry(0.26, 0.2, 0.02, 1, 0.006), flapMat, 0, 0.4, -0.15, 0.15);
-  part(torso, new RoundedBoxGeometry(0.1, 0.16, 0.025, 1, 0.006), flapMat, 0.14, 0.38, -0.08, 0, 0.4);
-  part(torso, new RoundedBoxGeometry(0.1, 0.16, 0.025, 1, 0.006), flapMat, -0.14, 0.38, -0.08, 0, -0.4);
+  add(chest, new RoundedBoxGeometry(0.22, 0.18, 0.02, 2, 0.006), mats.orange, 0, 0.02, -0.14, 0.2);
+  add(chest, new RoundedBoxGeometry(0.08, 0.14, 0.02, 1, 0.004), mats.orange, 0.12, -0.02, -0.08, 0, 0.35);
+  add(chest, new RoundedBoxGeometry(0.08, 0.14, 0.02, 1, 0.004), mats.orange, -0.12, -0.02, -0.08, 0, -0.35);
 
-  const headP = pivot(torso, 0, 0.56, 0);
-  part(headP, new SphereGeometry(0.108, 20, 16), mats.skin, 0, 0.12, 0);
-  part(headP, new SphereGeometry(0.055, 12, 10), mats.beard, 0, 0.045, 0.03).scale.set(1.15, 0.62, 0.85);
-  part(headP, new RoundedBoxGeometry(0.062, 0.02, 0.03, 1, 0.004), mats.beard, 0, 0.078, 0.1);
-  part(headP, new RoundedBoxGeometry(0.016, 0.028, 0.018, 1, 0.003), mats.skin, 0, 0.1, 0.108);
-
-  const eyeWhite = new CircleGeometry(0.015, 12);
-  const iris = new CircleGeometry(0.0075, 10);
-  const whiteMat = new MeshBasicMaterial({ color: 0xf7f4ef });
-  const irisMat = new MeshBasicMaterial({ color: 0x3a2a22 });
-  const pupil = new CircleGeometry(0.0035, 8);
-  const pupilMat = new MeshBasicMaterial({ color: 0x140e0c });
-  for (const x of [-0.034, 0.034]) {
-    part(headP, eyeWhite, whiteMat, x, 0.145, 0.1).castShadow = false;
-    part(headP, iris, irisMat, x, 0.144, 0.104).castShadow = false;
-    part(headP, pupil, pupilMat, x, 0.143, 0.107).castShadow = false;
+  add(hips, new RoundedBoxGeometry(0.36, 0.05, 0.24, 2, 0.012), mats.belt, 0, 0.04, 0.01);
+  add(hips, new RoundedBoxGeometry(0.06, 0.045, 0.018, 1, 0.004), mats.buckle, 0, 0.04, 0.13);
+  add(hips, new RoundedBoxGeometry(0.06, 0.13, 0.045, 2, 0.008), mats.black, 0.2, -0.02, 0.04);
+  add(hips, new CylinderGeometry(0.005, 0.005, 0.08, 6), mats.black, 0.22, 0.08, 0.04);
   }
-  part(headP, new RoundedBoxGeometry(0.038, 0.01, 0.012, 1, 0.002), mats.beard, -0.036, 0.168, 0.09, 0, 0, 0.3);
-  part(headP, new RoundedBoxGeometry(0.038, 0.01, 0.012, 1, 0.002), mats.beard, 0.036, 0.168, 0.09, 0, 0, -0.3);
 
-  const glassMat = new MeshStandardMaterial({
+  add(head, new SphereGeometry(0.105, 28, 20), skin, 0, 0.02, 0.01).scale.set(1, 1.08, 0.96);
+  if (!gear) add(head, new SphereGeometry(0.11, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.06, -0.01);
+  add(head, new SphereGeometry(0.05, 16, 12), hair, 0, -0.045, 0.03).scale.set(1.2, 0.55, 0.8);
+  add(head, new RoundedBoxGeometry(0.055, 0.018, 0.028, 1, 0.004), hair, 0, -0.012, 0.09);
+  add(head, new SphereGeometry(0.016, 10, 8), mats.skin, 0, 0.005, 0.1).scale.set(0.7, 1.1, 0.8);
+  const white = new MeshBasicMaterial({ color: 0xf6f3ee });
+  const iris = new MeshBasicMaterial({ color: 0x3a2a22 });
+  const pupil = new MeshBasicMaterial({ color: 0x120e0c });
+  for (const x of [-0.032, 0.032]) {
+    add(head, new CircleGeometry(0.014, 14), white, x, 0.03, 0.1).castShadow = false;
+    add(head, new CircleGeometry(0.007, 12), iris, x, 0.029, 0.104).castShadow = false;
+    add(head, new CircleGeometry(0.0032, 8), pupil, x, 0.028, 0.107).castShadow = false;
+    add(head, new RoundedBoxGeometry(0.034, 0.008, 0.01, 1, 0.002), hair, x, 0.052, 0.092, 0, 0, x > 0 ? -0.25 : 0.25);
+  }
+
+  const glass = new MeshStandardMaterial({
     color: 0xb7d4e0,
     transparent: true,
     opacity: 0.28,
-    roughness: 0.05,
-    metalness: 0.05,
+    roughness: 0.04,
+    metalness: 0.04,
     depthWrite: false,
   });
-  const frame = mats.black;
-  const lens = new RoundedBoxGeometry(0.058, 0.036, 0.006, 1, 0.004);
-  const lensL = part(headP, lens, glassMat, -0.036, 0.142, 0.118);
-  const lensR = part(headP, lens, glassMat, 0.036, 0.142, 0.118);
-  lensL.castShadow = false;
-  lensR.castShadow = false;
-  for (const x of [-0.036, 0.036]) {
-    part(headP, new RoundedBoxGeometry(0.062, 0.007, 0.01, 1, 0.002), frame, x, 0.16, 0.116);
-    part(headP, new RoundedBoxGeometry(0.062, 0.007, 0.01, 1, 0.002), frame, x, 0.124, 0.116);
-    part(headP, new RoundedBoxGeometry(0.007, 0.042, 0.01, 1, 0.002), frame, x - 0.028, 0.142, 0.116);
-    part(headP, new RoundedBoxGeometry(0.007, 0.042, 0.01, 1, 0.002), frame, x + 0.028, 0.142, 0.116);
+  for (const x of [-0.033, 0.033]) {
+    const lens = add(head, new RoundedBoxGeometry(0.046, 0.03, 0.006, 2, 0.004), glass, x, 0.028, 0.112);
+    lens.castShadow = false;
+    add(head, new RoundedBoxGeometry(0.052, 0.006, 0.008, 1, 0.002), mats.black, x, 0.046, 0.11);
+    add(head, new RoundedBoxGeometry(0.052, 0.006, 0.008, 1, 0.002), mats.black, x, 0.01, 0.11);
+    add(head, new RoundedBoxGeometry(0.006, 0.04, 0.008, 1, 0.002), mats.black, x - 0.024, 0.028, 0.11);
+    add(head, new RoundedBoxGeometry(0.006, 0.04, 0.008, 1, 0.002), mats.black, x + 0.024, 0.028, 0.11);
   }
-  part(headP, new RoundedBoxGeometry(0.022, 0.008, 0.01, 1, 0.002), frame, 0, 0.142, 0.116);
-  part(headP, new RoundedBoxGeometry(0.008, 0.01, 0.07, 1, 0.002), frame, -0.066, 0.14, 0.06);
-  part(headP, new RoundedBoxGeometry(0.008, 0.01, 0.07, 1, 0.002), frame, 0.066, 0.14, 0.06);
+  add(head, new RoundedBoxGeometry(0.02, 0.007, 0.008, 1, 0.002), mats.black, 0, 0.028, 0.112);
+  add(head, new RoundedBoxGeometry(0.008, 0.008, 0.07, 1, 0.002), mats.black, -0.058, 0.03, 0.06);
+  add(head, new RoundedBoxGeometry(0.008, 0.008, 0.07, 1, 0.002), mats.black, 0.058, 0.03, 0.06);
 
-  const shell = new SphereGeometry(0.132, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
-  part(headP, shell, mats.white, 0, 0.2, -0.01);
-  part(headP, new CylinderGeometry(0.168, 0.15, 0.016, 24), mats.white, 0, 0.175, 0.01);
-  part(headP, new RoundedBoxGeometry(0.09, 0.012, 0.07, 1, 0.003), mats.white, 0, 0.168, 0.12, -0.25);
-  part(headP, new RoundedBoxGeometry(0.018, 0.055, 0.028, 1, 0.003), mats.white, 0, 0.3, -0.01);
-
-  const band = new TorusGeometry(0.132, 0.01, 6, 18, Math.PI);
-  part(headP, band, mats.black, 0, 0.2, -0.01);
-  const cup = new CylinderGeometry(0.052, 0.052, 0.046, 16);
-  const padGeo = new CylinderGeometry(0.034, 0.034, 0.016, 12);
-  part(headP, cup, mats.orange, 0.145, 0.125, -0.01, 0, 0, Math.PI / 2);
-  part(headP, cup, mats.orange, -0.145, 0.125, -0.01, 0, 0, Math.PI / 2);
-  part(headP, padGeo, mats.black, 0.162, 0.125, -0.01, 0, 0, Math.PI / 2);
-  part(headP, padGeo, mats.black, -0.162, 0.125, -0.01, 0, 0, Math.PI / 2);
-
-  const belt = part(hips, new RoundedBoxGeometry(0.5, 0.055, 0.32, 2, 0.012), mats.belt, 0, 0.03, 0);
-  belt.castShadow = true;
-  part(hips, new RoundedBoxGeometry(0.07, 0.05, 0.02, 1, 0.004), mats.buckle, 0, 0.03, 0.165);
-  const holster = pivot(hips, 0.24, 0.0, 0.02);
-  part(holster, new RoundedBoxGeometry(0.07, 0.14, 0.05, 1, 0.008), mats.black, 0, 0, 0);
-  part(holster, new CylinderGeometry(0.006, 0.006, 0.08, 6), mats.black, 0.02, 0.1, 0);
-
-  const armGeo = new RoundedBoxGeometry(0.12, UPPER, 0.12, 2, 0.03);
-  const foreGeo = new RoundedBoxGeometry(0.1, FORE, 0.1, 2, 0.025);
-  const bandGeo = new CylinderGeometry(0.078, 0.078, 0.055, 12);
-  const gloveGeo = new RoundedBoxGeometry(0.1, 0.1, 0.09, 2, 0.02);
-  const thumbGeo = new RoundedBoxGeometry(0.035, 0.05, 0.04, 1, 0.008);
-
-  function arm(side: 1 | -1): { shoulder: Group; elbow: Group } {
-    const shoulderP = pivot(torso, 0.27 * side, 0.44, 0);
-    part(shoulderP, armGeo, mats.royal, 0, -UPPER / 2, 0);
-    part(shoulderP, bandGeo, mats.reflex, 0, -0.16, 0);
-    const elbow = pivot(shoulderP, 0, -UPPER, 0);
-    part(elbow, foreGeo, mats.royal, 0, -FORE / 2, 0);
-    const hand = pivot(elbow, 0, -FORE, 0);
-    part(hand, gloveGeo, mats.glove, 0, -0.04, 0.01);
-    part(hand, thumbGeo, mats.glove, 0.05 * side, -0.02, 0.04, 0, 0, side * -0.6);
-    return { shoulder: shoulderP, elbow };
+  if (gear) {
+  const shell = new SphereGeometry(0.122, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  add(head, shell, mats.white, 0, 0.07, -0.005);
+  add(head, new CylinderGeometry(0.15, 0.132, 0.014, 28), mats.white, 0, 0.055, 0.012);
+  add(head, new RoundedBoxGeometry(0.08, 0.01, 0.055, 1, 0.003), mats.white, 0, 0.05, 0.11, -0.22);
+  add(head, new RoundedBoxGeometry(0.016, 0.04, 0.024, 1, 0.003), mats.white, 0, 0.16, -0.01);
+  const band = new TorusGeometry(0.118, 0.009, 6, 20, Math.PI);
+  add(head, band, mats.black, 0, 0.075, -0.01);
+  const cup = new CylinderGeometry(0.048, 0.05, 0.042, 16);
+  const pad = new CylinderGeometry(0.032, 0.032, 0.014, 12);
+  add(head, cup, mats.orange, 0.125, 0.02, -0.005, 0, 0, Math.PI / 2);
+  add(head, cup, mats.orange, -0.125, 0.02, -0.005, 0, 0, Math.PI / 2);
+  add(head, pad, mats.black, 0.142, 0.02, -0.005, 0, 0, Math.PI / 2);
+  add(head, pad, mats.black, -0.142, 0.02, -0.005, 0, 0, Math.PI / 2);
   }
 
-  const left = arm(1);
-  const right = arm(-1);
+  const bandGeo = new CylinderGeometry(0.072, 0.072, 0.05, 14);
+  const armGeo = new CapsuleGeometry(0.058, 0.22, 4, 10);
+  const foreLong = new CapsuleGeometry(0.05, 0.2, 4, 10);
+  add(armL, armGeo, cloth, 0.02, -0.16, 0);
+  if (gear) add(armL, bandGeo, mats.reflex, 0.02, -0.14, 0);
+  add(foreL, foreLong, cloth, 0, -0.15, 0);
+  add(handL, new SphereGeometry(0.05, 12, 10), gear ? mats.glove : skin, 0.01, -0.02, 0.02).scale.set(1, 0.8, 1.2);
+  add(armR, armGeo, cloth, -0.02, -0.16, 0);
+  if (gear) add(armR, bandGeo, mats.reflex, -0.02, -0.14, 0);
+  add(foreR, foreLong, cloth, 0, -0.15, 0);
+  add(handR, new SphereGeometry(0.05, 12, 10), gear ? mats.glove : skin, -0.01, -0.02, 0.02).scale.set(1, 0.8, 1.2);
 
-  const thighGeo = new RoundedBoxGeometry(0.16, THIGH, 0.17, 2, 0.035);
-  const shinGeo = new RoundedBoxGeometry(0.13, SHIN, 0.14, 2, 0.03);
-  const pocketGeo = new RoundedBoxGeometry(0.11, 0.13, 0.03, 1, 0.008);
-  const bootGeo = new RoundedBoxGeometry(0.13, 0.15, 0.26, 2, 0.03);
-  const soleGeo = new RoundedBoxGeometry(0.145, 0.04, 0.28, 1, 0.01);
-
-  function leg(side: 1 | -1): { hip: Group; knee: Group } {
-    const hip = pivot(hips, 0.11 * side, 0, 0);
-    part(hip, thighGeo, mats.royal, 0, -THIGH / 2, 0);
-    part(hip, pocketGeo, mats.mustard, 0.02 * side, -0.18, 0.09);
-    const knee = pivot(hip, 0, -THIGH, 0);
-    part(knee, shinGeo, mats.royal, 0, -SHIN / 2, 0);
-    const ankle = pivot(knee, 0, -SHIN, 0);
-    part(ankle, bootGeo, mats.boot, 0, -0.07, 0.03);
-    part(ankle, soleGeo, mats.sole, 0, -0.15, 0.035);
-    return { hip, knee };
+  const thighLong = new CapsuleGeometry(0.082, 0.32, 4, 12);
+  const shinLong = new CapsuleGeometry(0.062, 0.3, 4, 10);
+  add(upL, thighLong, cloth, 0, -0.22, 0);
+  if (gear) add(upL, new RoundedBoxGeometry(0.09, 0.11, 0.025, 2, 0.008), accent, 0.02, -0.16, 0.075);
+  add(loL, shinLong, cloth, 0, -0.2, 0);
+  add(footL, new RoundedBoxGeometry(0.11, 0.1, 0.22, 3, 0.03), shoes, 0, -0.02, 0.04);
+  add(footL, new RoundedBoxGeometry(0.12, 0.035, 0.24, 2, 0.01), mats.sole, 0, -0.08, 0.045);
+  add(upR, thighLong, cloth, 0, -0.22, 0);
+  if (gear) add(upR, new RoundedBoxGeometry(0.09, 0.11, 0.025, 2, 0.008), accent, -0.02, -0.16, 0.075);
+  add(loR, shinLong, cloth, 0, -0.2, 0);
+  add(footR, new RoundedBoxGeometry(0.11, 0.1, 0.22, 3, 0.03), shoes, 0, -0.02, 0.04);
+  add(footR, new RoundedBoxGeometry(0.12, 0.035, 0.24, 2, 0.01), mats.sole, 0, -0.08, 0.045);
+  if (style.vest) {
+    const vest = new RoundedBoxGeometry(0.34, 0.42, 0.08, 2, 0.02);
+    add(chest, vest, style.vest, 0, -0.02, 0.1);
+    add(chest, vest, style.vest, 0, -0.02, -0.1);
+  }
+  if (style.scale && style.scale !== 1) root.scale.setScalar(style.scale);
   }
 
-  const legL = leg(1);
-  const legR = leg(-1);
-
-  let time = 0;
-  let phase = 0;
-  let hipY = HIP;
-  let torsoX = 0;
-  let torsoY = 0;
-  let armLX = 0.18;
-  let armRX = 0.18;
-  let armLZ = 0.22;
-  let armRZ = -0.22;
-  let elbowL = 0.38;
-  let elbowR = 0.38;
-  let hipLX = 0;
-  let hipRX = 0;
-  let kneeL = 0.08;
-  let kneeR = 0.08;
-  let squash = 0;
-  let prevVy = 0;
-
-  function update(state: AnimState): void {
-    const dt = state.dt;
-    time += dt;
-    const moving = state.moving && state.grounded;
-    if (moving) {
-      const freq = state.running ? 2.55 : 1.9;
-      const ref = state.running ? 6.6 : 3.4;
-      phase += dt * freq * Math.PI * 2 * Math.min(1.25, Math.max(0.45, state.speed / ref));
-    }
-    const s = Math.sin(phase);
-    const airborne = !state.grounded;
-    const hipAmp = state.running ? 0.85 : 0.55;
-    const kneeAmp = state.running ? 1.15 : 0.85;
-    const armAmp = state.running ? 0.7 : 0.45;
-    const swing = -1;
-
-    let tHipY = HIP;
-    let tTorsoX = Math.sin(time * 1.6) * 0.015;
-    let tTorsoY = 0;
-    let tArmLX = 0.18;
-    let tArmRX = 0.18;
-    let tArmLZ = 0.22;
-    let tArmRZ = -0.22;
-    let tElbowL = 0.38;
-    let tElbowR = 0.38;
-    let tHipLX = 0;
-    let tHipRX = 0;
-    let tKneeL = 0.08;
-    let tKneeR = 0.08;
-
-    if (moving) {
-      tHipY = HIP - Math.abs(s) * (state.running ? 0.045 : 0.03);
-      tTorsoX = state.running ? 0.2 : 0.06;
-      tTorsoY = -s * 0.08;
-      tHipLX = swing * s * hipAmp;
-      tHipRX = swing * -s * hipAmp;
-      tKneeL = 0.12 + Math.max(0, Math.sin(phase + 0.5)) * kneeAmp;
-      tKneeR = 0.12 + Math.max(0, Math.sin(phase + Math.PI + 0.5)) * kneeAmp;
-      tArmLX = 0.15 + swing * -s * armAmp;
-      tArmRX = 0.15 + swing * s * armAmp;
-      tArmLZ = state.running ? 0.1 : 0.18;
-      tArmRZ = state.running ? -0.1 : -0.18;
-      tElbowL = state.running ? 0.85 : 0.45;
-      tElbowR = tElbowL;
-    } else if (airborne) {
-      const tuck = state.vy > 0.4 ? 0.7 : 0.25;
-      tKneeL = tuck;
-      tKneeR = tuck;
-      tHipLX = state.vy > 0 ? -0.35 : 0.15;
-      tHipRX = tHipLX;
-      tArmLX = state.vy > 0 ? -0.9 : -0.2;
-      tArmRX = tArmLX;
-      tElbowL = 0.5;
-      tElbowR = 0.5;
-      tTorsoX = 0.08;
-    } else {
-      tArmLX = 0.18 + Math.sin(time * 1.3) * 0.03;
-      tArmRX = 0.18 + Math.sin(time * 1.3 + 0.4) * 0.03;
-      tTorsoY = Math.sin(time * 0.6) * 0.02;
-    }
-
-    if (state.grounded && prevVy < -6) squash = 1;
-    prevVy = state.vy;
-    squash = damp(squash, 0, 8, dt);
-
-    const k = 14;
-    hipY = damp(hipY, tHipY, k, dt);
-    torsoX = damp(torsoX, tTorsoX, k, dt);
-    torsoY = damp(torsoY, tTorsoY, k, dt);
-    armLX = damp(armLX, tArmLX, k, dt);
-    armRX = damp(armRX, tArmRX, k, dt);
-    armLZ = damp(armLZ, tArmLZ, k, dt);
-    armRZ = damp(armRZ, tArmRZ, k, dt);
-    elbowL = damp(elbowL, tElbowL, k, dt);
-    elbowR = damp(elbowR, tElbowR, k, dt);
-    hipLX = damp(hipLX, tHipLX, k, dt);
-    hipRX = damp(hipRX, tHipRX, k, dt);
-    kneeL = damp(kneeL, tKneeL, k, dt);
-    kneeR = damp(kneeR, tKneeR, k, dt);
-
-    hips.position.y = hipY;
-    hips.scale.set(1 + squash * 0.04, 1 - squash * 0.07, 1 + squash * 0.04);
-    torso.rotation.x = torsoX;
-    torso.rotation.y = torsoY;
-    headP.rotation.y = -torsoY * 0.6;
-    headP.rotation.x = airborne ? -0.1 : Math.sin(time * 0.8) * 0.03;
-    left.shoulder.rotation.x = armLX;
-    left.shoulder.rotation.z = armLZ;
-    right.shoulder.rotation.x = armRX;
-    right.shoulder.rotation.z = armRZ;
-    left.elbow.rotation.x = elbowL;
-    right.elbow.rotation.x = elbowR;
-    legL.hip.rotation.x = hipLX;
-    legR.hip.rotation.x = hipRX;
-    legL.knee.rotation.x = kneeL;
-    legR.knee.rotation.x = kneeR;
+  const mixer = new AnimationMixer(rig);
+  const clips = buildClips();
+  const actions: Record<string, AnimationAction> = {};
+  for (const clip of clips) {
+    const action = mixer.clipAction(clip);
+    action.setLoop(LoopRepeat, Infinity);
+    action.clampWhenFinished = false;
+    actions[clip.name] = action;
   }
+  let current = actions.idle;
+  current.play();
+  mixer.update(0);
 
-  left.shoulder.rotation.z = 0.22;
-  right.shoulder.rotation.z = -0.22;
-  left.elbow.rotation.x = 0.38;
-  right.elbow.rotation.x = 0.38;
+  function fadeTo(name: string): void {
+    const next = actions[name];
+    if (!next || next === current) return;
+    next.reset();
+    next.play();
+    current.crossFadeTo(next, 0.18, true);
+    current = next;
+  }
 
   return {
     root,
     setYaw(next: number) {
       yaw.rotation.y = next;
     },
-    update,
+    update(state: AnimState) {
+      const mode = forced ?? (!state.grounded ? 'jump' : state.speed < 0.45 ? 'idle' : state.running ? 'run' : 'walk');
+      fadeTo(mode);
+      if (mode === 'walk') current.timeScale = Math.max(0.65, state.speed / WALK_SPEED);
+      else if (mode === 'run') current.timeScale = Math.max(0.75, state.speed / RUN_SPEED);
+      else current.timeScale = 1;
+      mixer.update(state.dt);
+    },
   };
+}
+
+function buildClips(): AnimationClip[] {
+  const idleTimes = [0, 0.5, 1];
+  const idle = new AnimationClip('idle', 1, [
+    rotTrack('Chest', idleTimes, [[0.03, 0, 0], [-0.02, 0, 0], [0.03, 0, 0]]),
+    rotTrack('Spine', idleTimes, [[0.02, 0, 0], [0, 0, 0], [0.02, 0, 0]]),
+    rotTrack('Head', idleTimes, [[0.04, 0.03, 0], [0.02, -0.03, 0], [0.04, 0.03, 0]]),
+    rotTrack('UpperArmL', idleTimes, [[0.12, 0, 0.18], [0.18, 0, 0.22], [0.12, 0, 0.18]]),
+    rotTrack('UpperArmR', idleTimes, [[0.16, 0, -0.2], [0.1, 0, -0.16], [0.16, 0, -0.2]]),
+    rotTrack('LowerArmL', idleTimes, [[0.35, 0, 0], [0.42, 0, 0], [0.35, 0, 0]]),
+    rotTrack('LowerArmR', idleTimes, [[0.38, 0, 0], [0.32, 0, 0], [0.38, 0, 0]]),
+    new VectorKeyframeTrack('Hips.position', idleTimes, [0, 0.96, 0, 0, 0.97, 0, 0, 0.96, 0]),
+  ]);
+
+  const walk = gait('walk', 0.5, 0.85, 0.08, 0.45, 0.04);
+  const run = gait('run', 0.85, 1.25, 0.22, 0.75, 0.07);
+  const cheer = new AnimationClip('cheer', 1, [
+    rotTrack('UpperArmL', [0, 0.5, 1], [[-2.4, 0, 0.3], [-2.1, 0, 0.5], [-2.4, 0, 0.3]]),
+    rotTrack('UpperArmR', [0, 0.5, 1], [[-2.4, 0, -0.3], [-2.1, 0, -0.55], [-2.4, 0, -0.3]]),
+    rotTrack('LowerArmL', [0, 1], [[0.3, 0, 0], [0.3, 0, 0]]),
+    rotTrack('LowerArmR', [0, 1], [[0.4, 0, 0], [0.4, 0, 0]]),
+    rotTrack('Chest', [0, 0.5, 1], [[-0.05, 0, 0], [0.04, 0, 0], [-0.05, 0, 0]]),
+    new VectorKeyframeTrack('Hips.position', [0, 0.5, 1], [0, 0.96, 0, 0, 0.99, 0, 0, 0.96, 0]),
+  ]);
+  const sit = new AnimationClip('sit', 1, [
+    rotTrack('UpperLegL', [0, 1], [[-1.35, 0, 0.08], [-1.35, 0, 0.08]]),
+    rotTrack('UpperLegR', [0, 1], [[-1.35, 0, -0.08], [-1.35, 0, -0.08]]),
+    rotTrack('LowerLegL', [0, 1], [[1.45, 0, 0], [1.45, 0, 0]]),
+    rotTrack('LowerLegR', [0, 1], [[1.45, 0, 0], [1.45, 0, 0]]),
+    rotTrack('UpperArmL', [0, 0.5, 1], [[-0.7, 0, 0.15], [-0.85, 0.1, 0.2], [-0.7, 0, 0.15]]),
+    rotTrack('UpperArmR', [0, 0.5, 1], [[-0.55, 0, -0.1], [-0.75, -0.15, -0.2], [-0.55, 0, -0.1]]),
+    rotTrack('LowerArmL', [0, 0.5, 1], [[1.1, 0, 0], [1.25, 0, 0], [1.1, 0, 0]]),
+    rotTrack('LowerArmR', [0, 0.5, 1], [[1.05, 0, 0], [0.9, 0, 0], [1.05, 0, 0]]),
+    rotTrack('Chest', [0, 0.5, 1], [[0.08, 0.05, 0], [0.08, -0.08, 0], [0.08, 0.05, 0]]),
+    rotTrack('Head', [0, 0.5, 1], [[0.15, 0.1, 0], [0.05, -0.15, 0], [0.15, 0.1, 0]]),
+    new VectorKeyframeTrack('Hips.position', [0, 1], [0, 0.5, 0, 0, 0.5, 0]),
+  ]);
+  const jump = new AnimationClip('jump', 1, [
+    rotTrack('Chest', [0, 1], [[0.12, 0, 0], [0.12, 0, 0]]),
+    rotTrack('UpperArmL', [0, 1], [[-1.1, 0, 0.25], [-1.1, 0, 0.25]]),
+    rotTrack('UpperArmR', [0, 1], [[-1.1, 0, -0.25], [-1.1, 0, -0.25]]),
+    rotTrack('LowerArmL', [0, 1], [[0.4, 0, 0], [0.4, 0, 0]]),
+    rotTrack('LowerArmR', [0, 1], [[0.4, 0, 0], [0.4, 0, 0]]),
+    rotTrack('UpperLegL', [0, 1], [[-0.45, 0, 0], [-0.45, 0, 0]]),
+    rotTrack('UpperLegR', [0, 1], [[-0.35, 0, 0], [-0.35, 0, 0]]),
+    rotTrack('LowerLegL', [0, 1], [[0.9, 0, 0], [0.9, 0, 0]]),
+    rotTrack('LowerLegR', [0, 1], [[0.8, 0, 0], [0.8, 0, 0]]),
+    new VectorKeyframeTrack('Hips.position', [0, 1], [0, 0.96, 0, 0, 0.96, 0]),
+  ]);
+  return [idle, walk, run, jump, cheer, sit];
+}
+
+function gait(name: string, hipAmp: number, kneeAmp: number, lean: number, armAmp: number, bob: number): AnimationClip {
+  const { times, samples } = sampleCycle(8, (t) => {
+    const s = Math.sin(t * Math.PI * 2);
+    return [s, 0, 0];
+  });
+  const legL = sampleCycle(8, (t) => [-Math.sin(t * Math.PI * 2) * hipAmp, 0, 0]);
+  const legR = sampleCycle(8, (t) => [Math.sin(t * Math.PI * 2) * hipAmp, 0, 0]);
+  const knee = (phase: number) => sampleCycle(8, (t) => {
+    const s = Math.sin(t * Math.PI * 2 + phase);
+    return [Math.max(0.08, s) * kneeAmp * 0.85, 0, 0];
+  });
+  const armL = sampleCycle(8, (t) => [Math.sin(t * Math.PI * 2) * armAmp + 0.15, 0, 0.16]);
+  const armR = sampleCycle(8, (t) => [-Math.sin(t * Math.PI * 2) * armAmp + 0.15, 0, -0.16]);
+  const elbow = sampleCycle(8, () => [0.55, 0, 0]);
+  const chest = sampleCycle(8, (t) => [lean, -Math.sin(t * Math.PI * 2) * 0.06, 0]);
+  const positions: number[] = [];
+  for (let i = 0; i < times.length; i++) {
+    const s = Math.sin(times[i] * Math.PI * 4);
+    positions.push(0, 0.96 + Math.abs(s) * bob, 0);
+  }
+  void samples;
+  const kneeL = knee(0.6);
+  const kneeR = knee(0.6 + Math.PI);
+  return new AnimationClip(name, 1, [
+    rotTrack('UpperLegL', legL.times, legL.samples),
+    rotTrack('UpperLegR', legR.times, legR.samples),
+    rotTrack('LowerLegL', kneeL.times, kneeL.samples),
+    rotTrack('LowerLegR', kneeR.times, kneeR.samples),
+    rotTrack('UpperArmL', armL.times, armL.samples),
+    rotTrack('UpperArmR', armR.times, armR.samples),
+    rotTrack('LowerArmL', elbow.times, elbow.samples),
+    rotTrack('LowerArmR', elbow.times, elbow.samples),
+    rotTrack('Chest', chest.times, chest.samples),
+    new VectorKeyframeTrack('Hips.position', times, positions),
+  ]);
 }
