@@ -1,0 +1,136 @@
+import {
+  BoxGeometry,
+  CylinderGeometry,
+  InstancedMesh,
+  Matrix4,
+  Object3D,
+  type Material,
+  type Object3D as ThreeObject,
+} from 'three';
+import type { Collision } from './collision';
+import type { GearPoint } from './layout';
+import { mats } from './materials';
+
+const BOX = new BoxGeometry(1, 1, 1);
+const CYL = new CylinderGeometry(1, 1, 1, 8);
+
+type Bucket = { geo: BoxGeometry | CylinderGeometry; mat: Material; shadow: boolean; items: Matrix4[] };
+
+export class Kit {
+  private readonly dummy = new Object3D();
+  private readonly lists = new Map<string, Bucket>();
+
+  box(mat: Material, x: number, y: number, z: number, w: number, h: number, d: number, shadow = false, ry = 0): void {
+    this.dummy.position.set(x, y, z);
+    this.dummy.rotation.set(0, ry, 0);
+    this.dummy.scale.set(w, h, d);
+    this.dummy.updateMatrix();
+    this.push(`box:${mat.uuid}:${shadow ? 1 : 0}`, BOX, mat, shadow, this.dummy.matrix);
+  }
+
+  cyl(mat: Material, x: number, y: number, z: number, radius: number, height: number, axis: 'x' | 'y' | 'z' = 'y', shadow = false): void {
+    const rx = axis === 'z' ? Math.PI / 2 : 0;
+    const rz = axis === 'x' ? Math.PI / 2 : 0;
+    this.dummy.position.set(x, y, z);
+    this.dummy.rotation.set(rx, 0, rz);
+    this.dummy.scale.set(radius, height, radius);
+    this.dummy.updateMatrix();
+    this.push(`cyl:${mat.uuid}:${shadow ? 1 : 0}`, CYL, mat, shadow, this.dummy.matrix);
+  }
+
+  build(parent: ThreeObject): void {
+    for (const bucket of this.lists.values()) {
+      const mesh = new InstancedMesh(bucket.geo, bucket.mat, bucket.items.length);
+      bucket.items.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+      mesh.castShadow = bucket.shadow;
+      mesh.receiveShadow = bucket.shadow;
+      mesh.frustumCulled = true;
+      mesh.computeBoundingSphere();
+      parent.add(mesh);
+    }
+  }
+
+  private push(key: string, geo: BoxGeometry | CylinderGeometry, mat: Material, shadow: boolean, matrix: Matrix4): void {
+    let bucket = this.lists.get(key);
+    if (!bucket) {
+      bucket = { geo, mat, shadow, items: [] };
+      this.lists.set(key, bucket);
+    }
+    bucket.items.push(matrix.clone());
+  }
+}
+
+/** Mélangeur à l'ouest, décanteur horizontal qui part vers l'est. */
+export function addMixer(kit: Kit, col: Collision, gear: GearPoint): void {
+  const { x, z } = gear;
+  kit.cyl(mats.tankBlue, x, 2.7, z, 2.05, 5.2, 'y', true);
+  col.addCyl(x, z, 2.05, 0, 5.2);
+  kit.box(mats.navy, x, 5.65, z, 1.5, 0.7, 1.5);
+  kit.cyl(mats.steelDark, x, 3.4, z, 0.12, 3.2);
+  kit.cyl(mats.steel, x, 1.35, z, 1.15, 0.16);
+  kit.cyl(mats.tank, x + 6.4, 2.15, z, 1.55, 10.2, 'x', true);
+  col.addBox(x + 1.4, x + 11.5, 0.5, 3.7, z - 1.55, z + 1.55);
+  kit.box(mats.concreteDark, x + 3.2, 0.35, z, 0.7, 0.7, 2.6);
+  kit.box(mats.concreteDark, x + 9.4, 0.35, z, 0.7, 0.7, 2.6);
+  kit.box(mats.steelDark, x + 11.2, 2.2, z, 0.35, 2.4, 2.8);
+  kit.cyl(mats.pipeGreen, x + 11.6, 1.1, z, 0.18, 1.4, 'x');
+}
+
+/** Cuve à double enveloppe, agitateur, échelle et passerelle. */
+export function addReactor(kit: Kit, col: Collision, gear: GearPoint): void {
+  const { x, z } = gear;
+  const h = 11;
+  const r = 3.15;
+  kit.cyl(mats.tank, x, h / 2, z, r, h, 'y', true);
+  kit.cyl(mats.steel, x, h * 0.48, z, r + 0.38, h * 0.62, 'y', true);
+  col.addCyl(x, z, r + 0.38, 0, h * 0.8);
+  kit.box(mats.navy, x, h + 0.55, z, 1.8, 0.9, 1.8);
+  kit.cyl(mats.steelDark, x, h * 0.55, z, 0.14, h * 0.85);
+  kit.cyl(mats.steel, x, 1.6, z, r * 0.72, 0.18);
+  kit.cyl(mats.pipeOrange, x + r + 0.5, h * 0.55, z, 0.22, 1.6, 'x');
+  ladder(kit, x + r + 0.55, z, h * 0.72);
+  platform(kit, x, z, h * 0.68, r + 0.9);
+}
+
+/** Colonne à distiller : virole, échelles, passerelles, condenseur en tête. */
+export function addColumn(kit: Kit, col: Collision, gear: GearPoint, height = 22): void {
+  const { x, z } = gear;
+  const r = 1.55;
+  kit.cyl(mats.whitePaint, x, height / 2, z, r, height, 'y', true);
+  col.addCyl(x, z, r, 0, height);
+  kit.cyl(mats.steel, x, height + 0.9, z + 1.6, 0.72, 4.2, 'x', true);
+  kit.cyl(mats.pipeWhite, x, height + 0.35, z + 0.5, 0.16, 1.6);
+  kit.cyl(mats.pipeOrange, x + r + 0.35, height * 0.45, z, 0.16, 1.3, 'x');
+  ladder(kit, x + r + 0.45, z, height - 1);
+  for (const y of [height * 0.32, height * 0.62, height * 0.9]) platform(kit, x, z, y, r + 0.85);
+}
+
+/** Ballon de détente vertical, sans agitateur. */
+export function addFlash(kit: Kit, col: Collision, gear: GearPoint): void {
+  const { x, z } = gear;
+  const h = 9;
+  const r = 2.35;
+  kit.cyl(mats.tankBlue, x, h / 2, z, r, h, 'y', true);
+  kit.cyl(mats.steel, x, h + 0.45, z, r * 0.62, 1.1, 'y', true);
+  col.addCyl(x, z, r, 0, h);
+  kit.cyl(mats.pipeYellow, x + r + 0.7, h * 0.62, z, 0.28, 2.2, 'x');
+  kit.cyl(mats.pipeWhite, x - r - 0.45, 1.3, z, 0.2, 1.2, 'x');
+  ladder(kit, x + r + 0.45, z + 0.2, h * 0.7);
+}
+
+function ladder(kit: Kit, x: number, z: number, height: number): void {
+  kit.box(mats.steelDark, x, height / 2, z - 0.28, 0.06, height, 0.06);
+  kit.box(mats.steelDark, x, height / 2, z + 0.28, 0.06, height, 0.06);
+  const steps = Math.max(2, Math.floor(height / 0.45));
+  for (let i = 0; i < steps; i++) {
+    kit.box(mats.steel, x, 0.35 + i * (height / steps), z, 0.08, 0.04, 0.62);
+  }
+}
+
+function platform(kit: Kit, x: number, z: number, y: number, reach: number): void {
+  const t = 0.7;
+  kit.box(mats.steelDark, x, y, z - reach, reach * 2, 0.08, t);
+  kit.box(mats.steelDark, x, y, z + reach, reach * 2, 0.08, t);
+  kit.box(mats.steelDark, x - reach, y, z, t, 0.08, reach * 2);
+  kit.box(mats.lineYellow, x, y + 0.45, z - reach, reach * 2, 0.05, 0.05);
+}

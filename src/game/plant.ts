@@ -12,8 +12,22 @@ import {
 import { Batcher } from './batcher';
 import { createCheckpoints, type CheckDef, type CheckpointSystem } from './checkpoints';
 import { createCollision, type Collision } from './collision';
+import { addColumn, addFlash, addMixer, addReactor, Kit } from './equipment';
 import { createFx } from './fx';
-import { roads, signs, spawn, valves, zones, type Rect } from './layout';
+import {
+  column55b,
+  columns55a,
+  flashes55b,
+  mixers,
+  reactors53,
+  reactors55b,
+  roads,
+  signs,
+  spawn,
+  valves,
+  zones,
+  type Rect,
+} from './layout';
 import { mats } from './materials';
 import { terrainMesh } from './terrain';
 
@@ -65,12 +79,18 @@ export function buildWorld(): World {
   vessel(batch, col, zones.colonne, 2.3);
 
   buildPit(batch, col, zones.pit);
-  field(batch, col, zones.synthese, 4, 3, 2.3, 7, 7, mats.tank);
-  columns(batch, col, zones.synthese, 3, 16, 1.05, 0.28);
-  field(batch, col, zones.distillation, 5, 2, 2.6, 6.5, 8, mats.whitePaint);
-  columns(batch, col, zones.distillation, 6, 20, 1.25, 0.22);
-  field(batch, col, zones.adm, 3, 2, 1.6, 5, 4.5, mats.steel);
-  field(batch, col, zones.cuves53a, 3, 2, 3.1, 7.5, 5.5, mats.tankBlue);
+  const kit = new Kit();
+  for (const gear of mixers) addMixer(kit, col, gear);
+  for (const gear of reactors53) addReactor(kit, col, gear);
+  for (const gear of columns55a) addColumn(kit, col, gear);
+  for (let i = 0; i < columns55a.length - 1; i++) {
+    const a = columns55a[i];
+    const b = columns55a[i + 1];
+    kit.cyl(mats.pipeOrange, (a.x + b.x) / 2, 10, a.z, 0.22, Math.abs(b.x - a.x) - 3.2, 'x');
+  }
+  for (const gear of reactors55b) addReactor(kit, col, gear);
+  for (const gear of flashes55b) addFlash(kit, col, gear);
+  addColumn(kit, col, column55b, 18);
   hall(batch, col, zones.poste53b, 4.2, 'w');
   hall(batch, col, {
     name: 'poste',
@@ -94,13 +114,10 @@ export function buildWorld(): World {
   }
 
   batch.build(group);
+  kit.build(group);
   group.add(terrainMesh());
   const checkpoints = createCheckpoints(checks);
-  const steamColumn = {
-    x: (zones.synthese.minX + zones.synthese.maxX) / 2,
-    z: zones.synthese.minZ + 8,
-    h: 16,
-  };
+  const steamColumn = { x: column55b.x, z: column55b.z, h: 18 };
   const fx = createFx({
     steam: [
       { x: steamColumn.x - 18, y: steamColumn.h, z: steamColumn.z },
@@ -230,47 +247,6 @@ function vessel(batch: Batcher, col: Collision, rect: Rect, radius: number): voi
   const length = Math.max(4, rect.maxZ - rect.minZ - 1);
   batch.cyl(mats.steel, x, radius + 0.4, z, radius, length, 8, 'cast', 'z');
   col.addBox(x - radius, x + radius, 0, radius * 2 + 0.4, z - length / 2, z + length / 2);
-}
-
-function field(
-  batch: Batcher,
-  col: Collision,
-  rect: Rect,
-  cols: number,
-  rows: number,
-  radius: number,
-  height: number,
-  southClear: number,
-  mat: typeof mats.tank,
-): void {
-  const x0 = rect.minX + radius + 1.2;
-  const x1 = rect.maxX - radius - 1.2;
-  const z0 = rect.minZ + radius + 1.2;
-  const z1 = rect.maxZ - southClear - radius;
-  if (x1 <= x0 || z1 <= z0) return;
-  for (let i = 0; i < cols; i++) {
-    for (let j = 0; j < rows; j++) {
-      const x = cols === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (cols - 1);
-      const z = rows === 1 ? (z0 + z1) / 2 : z0 + ((z1 - z0) * j) / (rows - 1);
-      tank(batch, col, x, z, radius, height, mat);
-    }
-  }
-}
-
-function columns(
-  batch: Batcher,
-  col: Collision,
-  rect: Rect,
-  count: number,
-  height: number,
-  radius: number,
-  northBias: number,
-): void {
-  const z = rect.minZ + (rect.maxZ - rect.minZ) * northBias;
-  for (let i = 0; i < count; i++) {
-    const x = rect.minX + ((rect.maxX - rect.minX) * (i + 0.5)) / count;
-    tank(batch, col, x, z, radius, height, mats.steel);
-  }
 }
 
 function buildPit(batch: Batcher, col: Collision, rect: Rect): void {

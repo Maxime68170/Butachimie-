@@ -76,7 +76,7 @@ export const zones = {
   unit58b: fromPlan('58B', 270, 340, 505, 600),
   colonne: fromPlan('Colonne utilités', 368, 400, 515, 640),
   chaufferie: fromPlan('Chaufferie 2', 405, 490, 515, 640),
-  pit: fromPlan('Fosse 56 A', 361, 464, 213, 385),
+  pit: fromPlan('Fosse 6000', 361, 464, 213, 385),
   synthese: fromPlan('Synthèse 55 B', 580, 945, 15, 190),
   distillation: fromPlan('Distillation 55 A', 590, 945, 235, 385),
   mixte: fromPlan('Unité mixte 53', 590, 960, 470, 650),
@@ -104,23 +104,59 @@ export const roads: Rect[] = [
   widen(fromPlan('Accès sud', 520, 565, 680, 730)),
 ];
 
-const valveAt = (id: string, name: string, px: number, py: number): ValveDef => {
-  const p = { x: planX(px), z: planZ(py) };
-  return { id, name, x: p.x, y: 0, z: p.z };
+export type GearPoint = { x: number; z: number };
+
+function alongX(rect: Rect, count: number, z: number, margin: number): GearPoint[] {
+  const x0 = rect.minX + margin;
+  const x1 = rect.maxX - margin;
+  return Array.from({ length: count }, (_, i) => ({
+    x: count === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (count - 1),
+    z,
+  }));
+}
+
+/** Ouest de l'unité 53 : trois mélangeurs-décanteurs côte à côte, premiers en venant de la SDC. */
+export const mixers: GearPoint[] = [0, 1, 2].map((i) => ({
+  x: zones.mixte.minX + 5.2,
+  z: zones.mixte.maxZ - 3.2 - i * 5.5,
+}));
+
+/** Plus à l'est : deux réacteurs de l'unité mixte. */
+export const reactors53: GearPoint[] = [0, 1].map((i) => ({
+  x: zones.mixte.minX + 24 + i * 14,
+  z: zones.mixte.maxZ - 9.7,
+}));
+
+export const columns55a: GearPoint[] = alongX(
+  zones.distillation,
+  5,
+  (zones.distillation.minZ + zones.distillation.maxZ) / 2,
+  8,
+);
+
+export const reactors55b: GearPoint[] = alongX(zones.synthese, 4, zones.synthese.maxZ - 9, 8);
+
+export const flashes55b: GearPoint[] = [0.22, 0.48].map((t) => ({
+  x: zones.synthese.minX + (zones.synthese.maxX - zones.synthese.minX) * t,
+  z: zones.synthese.minZ + 8,
+}));
+
+export const column55b: GearPoint = {
+  x: zones.synthese.minX + (zones.synthese.maxX - zones.synthese.minX) * 0.78,
+  z: zones.synthese.minZ + 8,
 };
 
-/** Dix vannes, au sol, dans les unités 53 et 55. */
+function valve(id: string, name: string, x: number, z: number): ValveDef {
+  return { id, name, x, y: 0, z };
+}
+
+/** Dix vannes au sol, à côté des appareils, hors des volumes de collision. */
 export const valves: ValveDef[] = [
-  valveAt('v53c-1', 'Vanne 53 C', 650, 548),
-  valveAt('v53c-2', 'Vanne 53 C', 730, 548),
-  valveAt('v53a-1', 'Vanne 53 A', 660, 630),
-  valveAt('v53a-2', 'Vanne 53 A', 720, 630),
-  valveAt('v53b-1', 'Vanne 53 B', 840, 612),
-  valveAt('v55a-1', 'Vanne 55 A', 680, 368),
-  valveAt('v55a-2', 'Vanne 55 A', 800, 368),
-  valveAt('v55a-3', 'Vanne 55 A', 900, 368),
-  valveAt('v55b-1', 'Vanne 55 B', 700, 175),
-  valveAt('v55b-2', 'Vanne 55 B', 860, 175),
+  ...mixers.map((gear, i) => valve(`v53m-${i + 1}`, 'Vanne 53', gear.x - 4.2, gear.z)),
+  ...reactors53.map((gear, i) => valve(`v53r-${i + 1}`, 'Vanne 53', gear.x, gear.z + 6.2)),
+  ...[columns55a[0], columns55a[2], columns55a[4]].map((gear, i) => valve(`v55a-${i + 1}`, 'Vanne 55 A', gear.x, gear.z + 4.2)),
+  valve('v55b-r', 'Vanne 55 B', reactors55b[1].x, reactors55b[1].z + 6.2),
+  valve('v55b-f', 'Vanne 55 B', flashes55b[0].x + 4.4, flashes55b[0].z),
 ];
 
 function sign(title: string, sub: string, px: number, py: number, yaw: number, w: number, h: number, y: number): SignDef {
@@ -130,13 +166,13 @@ function sign(title: string, sub: string, px: number, py: number, yaw: number, w
 export const signs: SignDef[] = [
   sign('SDC 514', 'L.C.C. 514', 153, 700, 0, 14, 3.2, 6.2),
   sign('Chaufferie 2', 'Utilités', 447, 655, 0, 12, 2.8, 7.4),
-  sign('Fosse 56 A', 'Rétention 6000 m³', 412, 400, 0, 13, 2.8, 3.4),
-  sign('Unité mixte 53', '53 A / B / C', 700, 668, 0, 16, 3.2, 5.2),
-  sign('53 A', 'Cuves', 680, 648, 0, 6, 1.8, 4.2),
-  sign('53 C', 'ADM nord-ouest', 670, 572, 0, 8, 2, 3.6),
+  sign('Fosse 6000', 'Rétention', 412, 400, 0, 13, 2.8, 3.4),
+  sign('Unité mixte 53', 'Mélangeurs et réacteurs', 700, 668, 0, 16, 3.2, 5.2),
+  sign('Mélangeurs', '53', 640, 640, 0, 9, 2.2, 4.4),
+  sign('Réacteurs', '53', 760, 640, 0, 8, 2.2, 5.5),
   sign('53 B', 'Poste', 948, 655, 0, 5, 1.6, 3.2),
-  sign('Distillation 55 A', '', 760, 398, 0, 16, 3.2, 8),
-  sign('Synthèse 55 B', 'Secteur E7', 760, 205, 0, 16, 3.2, 8),
+  sign('Distillation 55 A', 'Colonnes', 760, 398, 0, 16, 3.2, 8),
+  sign('Synthèse 55 B', 'Réacteurs, flashs, colonne', 760, 205, 0, 18, 3.4, 8),
   sign('Rue 108 a', '', 770, 400, 0, 8, 2, 3.3),
   sign('AV 13', '', 518, 480, Math.PI / 2, 7, 2, 3.3),
   sign('AV 12', '', 912, 330, -Math.PI / 2, 7, 2, 3.3),
