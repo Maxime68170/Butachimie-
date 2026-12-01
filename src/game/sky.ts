@@ -175,10 +175,10 @@ export function createAtmosphere(scene: Scene): Atmosphere {
       sun.target.position.set(gx, target.y, gz);
       sun.position.set(gx, target.y, gz).addScaledVector(lightDir, 48);
       sun.color.copy(day > 0.15 ? sunColor : new Color(0xb9c8e8));
-      sun.intensity = day > 0.15 ? 1.85 + day * 2.4 : 0.28;
+      sun.intensity = day > 0.15 ? 1.25 + day * 1.05 : 0.28;
       hemi.color.copy(zenith).multiplyScalar(1.05);
       hemi.groundColor.set(day > 0.2 ? 0x6d6248 : 0x12100e);
-      hemi.intensity = 0.22 + day * 0.42;
+      hemi.intensity = 0.18 + day * 0.3;
       scene.environmentIntensity = 0.28 + day * 0.48;
       fog.color.copy(horizon);
       fog.near = 48 + day * 20;

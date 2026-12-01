@@ -56,15 +56,19 @@ export async function loadSurfaces(): Promise<void> {
   prep(mats.stainless, galv, 1.1, 0.94, 1.2, 0xe7eef4);
   prep(mats.tank, paint, 0.4, 0.22, 0.55, 0xe8dcc8, false);
   prep(mats.tankBlue, paint, 0.38, 0.38, 0.75, 0x12307a, false);
-  prep(mats.whitePaint, paint, 0.55, 0.08, 0.28, 0xf4f1ea, false);
+  prep(mats.whitePaint, paint, 0.55, 0.04, 0.14, 0xe4dfd6, false);
+  mats.whitePaint.roughnessMap = null;
+  mats.whitePaint.roughness = 0.78;
   prep(mats.navy, paint, 0.3, 0.2, 0.35, 0x001489, false);
   for (const mat of [mats.pipeOrange, mats.pipeGreen, mats.pipeYellow, mats.pipeBlue, mats.pipeWhite]) {
     prep(mat, paint, 0.8, 0.32, 0.5, mat.color.getHex(), false);
   }
   prep(mats.rust, rust, 0.5, 0.35, 0.35);
-  mats.wet.envMapIntensity = 1.25;
-  mats.wet.roughness = 0.04;
-  mats.wet.metalness = 0.88;
+  mats.wet.color.setHex(0x243038);
+  mats.wet.envMapIntensity = 0.7;
+  mats.wet.roughness = 0.18;
+  mats.wet.metalness = 0.55;
+  mats.wet.opacity = 0.72;
   // Roughness maps are linear. Mark them so three does not gamma-decode them.
   for (const set of [asphalt, concrete, grass, paint, rust, galv]) {
     set.rough.colorSpace = LinearSRGBColorSpace;

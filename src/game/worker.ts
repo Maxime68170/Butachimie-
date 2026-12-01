@@ -240,7 +240,7 @@ function dressMaterial(mesh: SkinnedMesh): void {
     metalness: 0.02,
   });
   const detail = detectTier() === 'bas' ? 0 : 1;
-  material.customProgramCacheKey = () => `jeff-worker-v9-${detail}`;
+  material.customProgramCacheKey = () => `jeff-worker-v10-${detail}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uJeffDetail = { value: detail };
     shader.vertexShader = shader.vertexShader
@@ -281,7 +281,7 @@ function dressMaterial(mesh: SkinnedMesh): void {
          if (vJeffPart > 0.5) {
            float weave = 1.0;
            if (uJeffDetail > 0.5 && vJeffPart < 2.5) {
-             weave = 0.94 + 0.06 * sin(vJeffPos.x * 180.0) * sin(vJeffPos.y * 180.0);
+             weave = 0.97 + 0.03 * sin(vJeffPos.x * 64.0) * sin(vJeffPos.y * 64.0);
            }
            diffuseColor.rgb = vJeffColor * weave;
          }`,
@@ -291,7 +291,7 @@ function dressMaterial(mesh: SkinnedMesh): void {
         `#include <normal_fragment_maps>
          if (uJeffDetail > 0.5 && vJeffPart > 0.5 && vJeffPart < 2.5) {
            float seam = sin(vJeffPos.y * 36.0);
-           normal = normalize(normal + vec3(dFdx(seam), dFdy(seam), 0.0) * 0.22);
+           normal = normalize(normal + vec3(dFdx(seam), dFdy(seam), 0.0) * 0.07);
          }`,
       )
       .replace(

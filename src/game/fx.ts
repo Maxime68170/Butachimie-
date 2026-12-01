@@ -140,7 +140,7 @@ export function createFx(opts: {
   }
 
   const flameMat = new MeshBasicMaterial({
-    color: 0xffb03a,
+    color: new Color().setRGB(6.5, 2.2, 0.35),
     transparent: true,
     opacity: 0.85,
     blending: AdditiveBlending,
@@ -149,7 +149,7 @@ export function createFx(opts: {
     side: DoubleSide,
   });
   const flameMat2 = flameMat.clone();
-  flameMat2.color = new Color(0xff5a1f);
+  flameMat2.color = new Color().setRGB(4.2, 0.9, 0.12);
   flameMat2.opacity = 0.55;
   const flame = new Mesh(new ConeGeometry(0.7, 3.2, 8), flameMat);
   flame.position.set(opts.flame.x, opts.flame.y + 1.4, opts.flame.z);
@@ -159,7 +159,7 @@ export function createFx(opts: {
   const glow = new Sprite(
     new SpriteMaterial({
       map: soft,
-      color: 0xff7a2a,
+      color: new Color().setRGB(3.4, 1.1, 0.25),
       transparent: true,
       opacity: 0.85,
       blending: AdditiveBlending,

@@ -181,7 +181,7 @@ export function createGraphics(renderer: WebGLRenderer, scene: Scene, camera: Ca
 
 function build(renderer: WebGLRenderer, scene: Scene, camera: Camera, tier: Tier): EffectComposer {
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = tier === 'bas' ? 1.0 : tier === 'moyen' ? 1.06 : 1.12;
+  renderer.toneMappingExposure = tier === 'bas' ? 0.96 : tier === 'moyen' ? 1.0 : 1.04;
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   const w = renderer.domElement.width || 1280;
@@ -193,13 +193,13 @@ function build(renderer: WebGLRenderer, scene: Scene, camera: Camera, tier: Tier
     gtao.blendIntensity = tier === 'ultra' ? 0.7 : 0.38;
     gtao.updateGtaoMaterial({ radius: tier === 'ultra' ? 0.55 : 0.36, thickness: 0.65, distanceExponent: 1 });
     composer.addPass(gtao);
-    const bloom = new UnrealBloomPass(new Vector2(w, h), tier === 'ultra' ? 0.28 : 0.12, 0.42, 0.72);
+    const bloom = new UnrealBloomPass(new Vector2(w, h), tier === 'ultra' ? 0.2 : 0.08, 0.5, 2.2);
     composer.addPass(bloom);
     composer.addPass(tier === 'ultra' ? new SMAAPass() : new FXAAPass());
   }
   const grade = new ShaderPass(new ShaderMaterial(GRADE));
   const gradeUniforms = grade.uniforms as { dof: { value: number }; resolution: { value: Vector2 } };
-  gradeUniforms.dof.value = tier === 'ultra' ? 0.42 : 0;
+  gradeUniforms.dof.value = tier === 'ultra' ? 0.2 : 0;
   gradeUniforms.resolution.value.set(w, h);
   composer.addPass(grade);
   composer.addPass(new OutputPass());
