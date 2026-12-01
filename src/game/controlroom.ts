@@ -41,77 +41,129 @@ const glassMat = new MeshStandardMaterial({
   depthWrite: false,
 });
 
+function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, title: string): void {
+  ctx.fillStyle = '#071820';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#1d4e66';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+  ctx.fillStyle = '#001489';
+  ctx.fillRect(x, y, w, 28);
+  ctx.fillStyle = '#faca30';
+  ctx.font = '700 18px "Barlow Condensed", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, x + 12, y + 15);
+}
+
 function paintDcs(ctx: CanvasRenderingContext2D, t: number): void {
-  const w = 1024;
-  const h = 512;
-  ctx.fillStyle = '#07141c';
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = '#16384a';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(8, 8, w - 16, h - 16);
-  ctx.fillStyle = '#9ad7ff';
-  ctx.font = '700 28px "Barlow Condensed", sans-serif';
-  ctx.fillText('BUTACHIMIE  ·  DCS CHALAMPÉ', 24, 40);
-  ctx.fillStyle = '#7d8b96';
-  ctx.font = '600 16px "Barlow Condensed", sans-serif';
-  ctx.fillText('ADN-100    HMD-200    H2', 24, 64);
+  ctx.fillStyle = '#0b0e12';
+  ctx.fillRect(0, 0, 1024, 512);
+  const cols = [16, 348, 680];
+  const titles = ['SYNOPTIQUE ADN', 'COLONNES HMD', 'TENDANCES'];
+  for (let i = 0; i < 3; i++) panel(ctx, cols[i], 14, 316, 236, titles[i]);
+  panel(ctx, 16, 264, 648, 232, 'TUYAUTERIE  ·  T-301 / S-201');
+  panel(ctx, 680, 264, 316, 232, 'ALARMES');
 
   ctx.strokeStyle = '#3ecf8e';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(80, 280);
-  ctx.lineTo(220, 280);
-  ctx.lineTo(220, 160);
-  ctx.lineTo(420, 160);
+  ctx.moveTo(48, 180);
+  ctx.lineTo(160, 180);
+  ctx.lineTo(160, 90);
+  ctx.lineTo(300, 90);
   ctx.stroke();
   ctx.fillStyle = '#123246';
   ctx.strokeStyle = '#49c2ff';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(220, 300, 48, 0, Math.PI * 2);
+  ctx.arc(160, 200, 36, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(460, 160, 36, 0, Math.PI * 2);
+  ctx.arc(280, 90, 26, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#d7f4ff';
   ctx.font = '700 16px "Barlow Condensed", sans-serif';
-  ctx.fillText('T-301', 196, 304);
-  ctx.fillText('S-201', 436, 164);
-
-  const level = 0.45 + Math.sin(t * 0.7) * 0.08;
+  ctx.fillText('T-301', 140, 204);
+  ctx.fillText('S-201', 258, 94);
+  const level = 0.42 + Math.sin(t * 0.7) * 0.1;
   ctx.fillStyle = '#1aa37a';
-  ctx.fillRect(188, 330 - 70 * level, 64, 70 * level);
+  ctx.fillRect(140, 214, 40, 22 * level);
+
+  ctx.strokeStyle = '#49c2ff';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(380, 70, 70, 140);
+  ctx.strokeRect(470, 90, 54, 120);
+  ctx.strokeRect(544, 60, 48, 150);
+  ctx.fillStyle = '#1a6ea8';
+  ctx.globalAlpha = 0.85;
+  ctx.fillRect(384, 210 - 80 * (0.55 + Math.sin(t) * 0.1), 62, 80 * (0.55 + Math.sin(t) * 0.1));
+  ctx.fillRect(474, 210 - 70 * (0.4 + Math.cos(t * 0.8) * 0.08), 46, 70 * (0.4 + Math.cos(t * 0.8) * 0.08));
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#9ad7ff';
+  ctx.fillText('C-101', 390, 196);
+  ctx.fillText('C-102', 476, 196);
+  ctx.fillText('C-103', 548, 196);
 
   ctx.strokeStyle = '#f0c14a';
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(560, 340);
-  for (let i = 0; i <= 16; i++) {
-    const x = 560 + i * 24;
-    const y = 300 + Math.sin(t * 1.3 + i * 0.45) * 28 + Math.cos(i * 0.3) * 10;
-    ctx.lineTo(x, y);
+  ctx.moveTo(710, 210);
+  for (let i = 0; i <= 12; i++) {
+    ctx.lineTo(710 + i * 20, 150 + Math.sin(t * 1.4 + i * 0.55) * 32);
   }
   ctx.stroke();
-  ctx.fillStyle = '#f0c14a';
-  ctx.font = '600 16px "Barlow Condensed", sans-serif';
-  ctx.fillText('TENDANCE P  ·  bar', 560, 150);
+  ctx.strokeStyle = '#3ecf8e';
+  ctx.beginPath();
+  ctx.moveTo(710, 200);
+  for (let i = 0; i <= 12; i++) {
+    ctx.lineTo(710 + i * 20, 175 + Math.cos(t + i * 0.4) * 18);
+  }
+  ctx.stroke();
 
-  const alarm = Math.sin(t * 3) > 0.2;
-  ctx.fillStyle = alarm ? '#c62828' : '#3a1515';
-  ctx.fillRect(820, 40, 170, 54);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '700 22px "Barlow Condensed", sans-serif';
-  ctx.fillText(alarm ? 'ALARME H2' : 'TEMP. OK', 905, 74);
-
+  ctx.strokeStyle = '#3ecf8e';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(50, 360);
+  ctx.lineTo(180, 360);
+  ctx.lineTo(180, 420);
+  ctx.lineTo(360, 420);
+  ctx.lineTo(360, 340);
+  ctx.lineTo(620, 340);
+  ctx.stroke();
+  ctx.fillStyle = '#123246';
+  ctx.strokeStyle = '#49c2ff';
+  ctx.lineWidth = 3;
+  ctx.fillRect(150, 390, 70, 50);
+  ctx.strokeRect(150, 390, 70, 50);
+  ctx.beginPath();
+  ctx.arc(400, 340, 28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#d7f4ff';
+  ctx.fillText('T-301', 164, 418);
+  ctx.fillText('S-201', 378, 344);
   const flow = (82 + Math.sin(t) * 3).toFixed(1);
   const temp = (146 + Math.cos(t * 0.8) * 1.2).toFixed(1);
   ctx.fillStyle = '#b6ff9a';
   ctx.font = '700 22px "Barlow Condensed", sans-serif';
-  ctx.fillText(`${flow} t/h`, 180, 390);
-  ctx.fillText(`${temp} °C`, 430, 220);
-  ctx.fillStyle = '#9ad7ff';
-  ctx.fillText('SYNOPTIQUE UNITÉ ADN', 560, 390);
+  ctx.fillText(`${flow} t/h`, 70, 400);
+  ctx.fillText(`${temp} °C`, 470, 400);
+  ctx.fillStyle = '#7d8b96';
+  ctx.font = '600 16px "Barlow Condensed", sans-serif';
+  ctx.fillText('P  4.2 bar', 470, 430);
+
+  const alarm = Math.sin(t * 3) > 0.15;
+  ctx.fillStyle = alarm ? '#c62828' : '#2a1515';
+  ctx.fillRect(710, 330, 250, 54);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 24px "Barlow Condensed", sans-serif';
+  ctx.fillText(alarm ? 'ALARME  H2  HAUTE' : 'H2  NOMINAL', 724, 358);
+  ctx.fillStyle = alarm ? '#ff8a80' : '#3ecf8e';
+  ctx.font = '600 18px "Barlow Condensed", sans-serif';
+  ctx.fillText(alarm ? 'ACK  REQUIS' : 'TOUTES ZONES OK', 724, 450);
 }
 
 export type ControlRoom = { object: Group; update: (dt: number) => void };
@@ -150,6 +202,11 @@ export function createControlRoom(col: Collision): ControlRoom {
   floor.position.set((minX + maxX) / 2, 0.04, (minZ + maxZ) / 2);
   floor.receiveShadow = true;
   object.add(floor);
+  const ceiling = new Mesh(new PlaneGeometry(maxX - minX - 0.5, maxZ - minZ - 0.5), wall);
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.set((minX + maxX) / 2, 3.02, (minZ + maxZ) / 2);
+  ceiling.receiveShadow = true;
+  object.add(ceiling);
 
   for (const side of [-1, 1]) {
     const panel = new Mesh(new PlaneGeometry(0.9, 2.2), glassMat);
@@ -185,10 +242,13 @@ export function createControlRoom(col: Collision): ControlRoom {
   const dcs = new CanvasTexture(dcsCanvas);
   dcs.colorSpace = SRGBColorSpace;
   const screenMat = new MeshBasicMaterial({ map: dcs });
-  const wallScreen = new Mesh(new PlaneGeometry(8.5, 2.4), screenMat);
-  wallScreen.position.set(maxX - 0.7, 1.9, (minZ + maxZ) / 2);
-  wallScreen.rotation.y = Math.PI / 2;
-  object.add(wallScreen);
+  const bezel = new MeshStandardMaterial({ color: 0x101418, roughness: 0.45, metalness: 0.4 });
+  const wallScreen = new Mesh(new PlaneGeometry(8.6, 2.15), screenMat);
+  wallScreen.position.set(maxX - 0.9, 1.55, (minZ + maxZ) / 2);
+  wallScreen.rotation.y = -Math.PI / 2;
+  const frame = new Mesh(new RoundedBoxGeometry(0.08, 2.35, 8.85, 1, 0.02), bezel);
+  frame.position.set(maxX - 0.82, 1.55, (minZ + maxZ) / 2);
+  object.add(wallScreen, frame);
 
   const skins = [0xf0c7a0, 0xc68642, 0x8d5524].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.6 }));
   const uniform = new MeshStandardMaterial({ color: 0x1f4fbe, roughness: 0.72 });
@@ -229,10 +289,12 @@ export function createControlRoom(col: Collision): ControlRoom {
     leg.position.set(13.5, 0.35, z);
     object.add(leg);
     for (const dx of [-0.12, 0.12]) {
-      const monitor = new Mesh(new PlaneGeometry(0.42, 0.28), screenMat);
-      monitor.position.set(13.72, 1.05, z + dx * 2.2);
-      monitor.rotation.y = Math.PI / 2;
-      object.add(monitor);
+      const monitor = new Mesh(new PlaneGeometry(0.46, 0.3), screenMat);
+      monitor.position.set(13.55, 1.08, z + dx * 3.4);
+      monitor.rotation.y = -Math.PI / 2;
+      const bezelM = new Mesh(new RoundedBoxGeometry(0.04, 0.36, 0.52, 1, 0.01), bezel);
+      bezelM.position.set(13.58, 1.08, z + dx * 3.4);
+      object.add(monitor, bezelM);
     }
     const keys = new Mesh(new RoundedBoxGeometry(0.28, 0.02, 0.12, 1, 0.004), chairMat);
     keys.position.set(13.35, 0.79, z - 0.15);
@@ -244,12 +306,21 @@ export function createControlRoom(col: Collision): ControlRoom {
     col.addBox(13.1, 13.9, 0, 0.8, z - 0.75, z + 0.75);
   }
 
-  const light = new PointLight(new Color(0xfff6ea), 2.2, 16, 2);
-  light.position.set(15, 2.55, 79);
-  object.add(light);
-  const fill = new PointLight(new Color(0xd7e6ff), 1.1, 12, 2);
-  fill.position.set(12, 2.2, 78);
-  object.add(fill);
+  const lamps: Array<[number, number, number, number]> = [
+    [15.2, 2.45, 75.2, 4.2],
+    [15.2, 2.45, 79.0, 4.2],
+    [15.2, 2.45, 82.8, 4.2],
+    [11.4, 2.3, 78.3, 2.4],
+  ];
+  for (const [x, y, z, intensity] of lamps) {
+    const lamp = new PointLight(new Color(0xfff4e4), intensity, 9, 2);
+    lamp.position.set(x, y, z);
+    object.add(lamp);
+    const glow = new Mesh(new PlaneGeometry(1.6, 0.18), new MeshBasicMaterial({ color: 0xfff6e8 }));
+    glow.position.set(x, 2.98, z);
+    glow.rotation.x = Math.PI / 2;
+    object.add(glow);
+  }
 
   let time = 0;
   let acc = 0;

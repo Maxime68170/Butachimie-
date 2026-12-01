@@ -40,7 +40,7 @@ export type DebugAPI = {
   setStick: (x: number, y: number, run?: boolean) => void;
   clearStick: () => void;
   jump: () => void;
-  place: (x: number, y: number, z: number, camYaw?: number) => void;
+  place: (x: number, y: number, z: number, yaw?: number) => void;
 };
 
 export class Game {
@@ -135,11 +135,11 @@ export class Game {
         setStick: (x, y, run) => this.input.setVirtual({ x, y, run }),
         clearStick: () => this.input.setVirtual(null),
         jump: () => this.input.pulseJump(),
-        place: (x, y, z, camYaw) => {
-          this.player.place(x, y, z);
+        place: (x, y, z, yaw) => {
+          this.player.place(x, y, z, yaw);
           this.lookYaw = 0;
           this.followYaw = this.player.yaw + Math.PI;
-          this.camYaw = camYaw ?? this.followYaw;
+          this.camYaw = this.followYaw;
           this.syncBody();
         },
       };
@@ -392,9 +392,18 @@ export class Game {
   private drawMarkers(): void {
     const host = this.hud.markers;
     const defs = this.world.checkpoints.defs;
+    const indoors =
+      this.player.x > ROOM.minX &&
+      this.player.x < ROOM.maxX &&
+      this.player.z > ROOM.minZ &&
+      this.player.z < ROOM.maxZ;
     const ranked = defs
       .map((def, index) => ({ def, index, d: Math.hypot(def.x - this.player.x, def.z - this.player.z) }))
       .filter((item) => !this.world.checkpoints.collected[item.index])
+      .filter((item) => {
+        if (!indoors) return true;
+        return item.def.x > ROOM.minX && item.def.x < ROOM.maxX && item.def.z > ROOM.minZ && item.def.z < ROOM.maxZ;
+      })
       .sort((a, b) => a.d - b.d)
       .slice(0, 3);
     while (host.children.length < 3) {
