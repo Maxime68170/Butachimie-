@@ -350,12 +350,12 @@ function puddles(): { x: number; y: number; z: number; w: number; d: number }[] 
   const road = roads[0];
   const cx = (road.minX + road.maxX) / 2;
   return [
-    { x: cx, y: 0.11, z: 20, w: 2.4, d: 1.2 },
-    { x: cx + 1.2, y: 0.11, z: 48, w: 1.8, d: 2.6 },
-    { x: zones.mixte.minX + 8, y: 0.21, z: zones.mixte.minZ + 6, w: 2.2, d: 1.4 },
-    { x: zones.distillation.minX + 10, y: 0.21, z: zones.distillation.maxZ - 3, w: 3, d: 1.5 },
-    { x: zones.synthese.minX + 12, y: 0.21, z: zones.synthese.maxZ - 4, w: 2.4, d: 1.6 },
-    { x: (zones.chaufferie.minX + zones.chaufferie.maxX) / 2, y: 0.21, z: zones.chaufferie.maxZ - 2, w: 2.8, d: 1.3 },
+    { x: cx + 1.4, y: 0.11, z: 18, w: 1.5, d: 0.8 },
+    { x: cx - 1.1, y: 0.11, z: 52, w: 1.2, d: 1.6 },
+    { x: zones.mixte.minX + 8, y: 0.21, z: zones.mixte.minZ + 6, w: 1.4, d: 0.9 },
+    { x: zones.distillation.minX + 10, y: 0.21, z: zones.distillation.maxZ - 3, w: 1.8, d: 0.9 },
+    { x: zones.synthese.minX + 12, y: 0.21, z: zones.synthese.maxZ - 4, w: 1.5, d: 1 },
+    { x: (zones.chaufferie.minX + zones.chaufferie.maxX) / 2 + 2, y: 0.21, z: zones.chaufferie.maxZ - 2, w: 1.6, d: 0.8 },
   ];
 }
 
