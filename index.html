@@ -39,10 +39,11 @@
         </section>
         <div id="hud" hidden>
           <div id="counter">
-            <span>Contrôles</span>
-            <strong><b id="count">0</b><small>/<span id="total">12</span></small></strong>
+            <span>Vannes</span>
+            <strong><b id="count">0</b><small>/<span id="total">10</span></small></strong>
             <i id="bar"></i>
           </div>
+          <div id="timer" aria-live="polite">5:00</div>
           <div id="clock" hidden>10 h 30</div>
           <div id="gfx" role="group" aria-label="Graphismes">
             <span>Graphismes</span>
@@ -54,14 +55,29 @@
           <p id="hint"></p>
           <div id="minimap"><canvas id="map" width="296" height="236"></canvas></div>
           <div id="done" hidden>
-            <h2>Ronde terminée</h2>
-            <p>Les 12 points de contrôle ont été vérifiés.</p>
+            <h2>Bravo Jeff, l'usine est sauvée !</h2>
+            <p id="win-time">Temps restant : 0:00</p>
             <button id="replay" type="button">Rejouer</button>
+          </div>
+          <div id="fail" hidden>
+            <h2>T'es viré !</h2>
+            <p>L'usine a explosé</p>
+            <button id="replay-fail" type="button">Rejouer</button>
           </div>
         </div>
         <div id="markers"></div>
         <div id="joystick" hidden><div id="knob"></div></div>
+        <button id="act" type="button" hidden>Vanne</button>
         <button id="jump" type="button" hidden>Saut</button>
+        <div id="briefing" hidden>
+          <div>
+            <p class="eyebrow">Alerte procédé</p>
+            <h2>L'HCN vient de s'arrêter !</h2>
+            <p>Mets en sécurité l'installation en trouvant les vannes à manœuvrer avant la fin du temps imparti pour sauver l'usine.</p>
+            <button id="brief-go" type="button">C'est parti</button>
+          </div>
+        </div>
+        <div id="flash"></div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

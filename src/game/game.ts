@@ -1,8 +1,10 @@
 import {
   ACESFilmicToneMapping,
+  ConeGeometry,
   CylinderGeometry,
   Group,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PCFShadowMap,
   PerspectiveCamera,
@@ -23,12 +25,19 @@ import { createPlayer } from './player';
 import { insideControl, ROOM } from './controlroom';
 import { insideLab, LAB } from './lab';
 import { buildWorld } from './plant';
-import { clearSave, loadSave, writeSave } from './save';
+import { clearSave, loadSave } from './save';
 import { aimFill, createAtmosphere } from './sky';
 import { createGraphics, type Tier } from './graphics';
 
+function formatMission(seconds: number): string {
+  const total = Math.max(0, Math.ceil(seconds));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
 const ZERO_INPUT: FrameInput = {
-  moveX: 0, moveY: 0, mag: 0, run: false, jump: false, lookX: 0, lookY: 0, lookHeld: false,
+  moveX: 0, moveY: 0, mag: 0, run: false, jump: false, act: false, lookX: 0, lookY: 0, lookHeld: false,
 };
 
 export type DebugAPI = {
@@ -50,6 +59,9 @@ export type DebugAPI = {
   jump: () => void;
   place: (x: number, y: number, z: number, yaw?: number) => void;
   setLook: (yaw: number) => void;
+  dismiss: () => void;
+  setMission: (seconds: number) => void;
+  closeValves: (n: number) => void;
 };
 
 export class Game {
@@ -82,6 +94,11 @@ export class Game {
   private last = performance.now();
   private cinematic = 0;
   private menuYaw = 0.4;
+  private briefing = false;
+  private missionTime = 300;
+  private missionOver = false;
+  private shake = 0;
+  private readonly fire = new Group();
   private readonly podium = new Group();
   private readonly menuKey = new SpotLight(0xfff1dc, 0, 14, Math.PI / 5, 0.6, 1);
   private collectedIds: string[];
@@ -110,6 +127,7 @@ export class Game {
     this.camera = new PerspectiveCamera(mobile ? 66 : 58, 1, 0.08, 420);
     this.resize();
     this.scene.add(this.world.group);
+    this.scene.add(this.fire);
     this.scene.add(this.character.root);
     this.buildPodium();
     this.atmosphere = createAtmosphere(this.scene);
@@ -128,6 +146,10 @@ export class Game {
     this.camYaw = this.followYaw;
     this.input = createInput(hud.joystick, hud.knob);
     this.hud.setCount(this.collectedCount(), this.world.checkpoints.defs.length);
+    this.hud.onBriefing(() => {
+      this.briefing = false;
+      this.hud.hideBriefing();
+    });
     this.syncBody();
     window.addEventListener('resize', () => this.resize());
     window.visualViewport?.addEventListener('resize', () => this.resize());
@@ -151,6 +173,20 @@ export class Game {
         setStick: (x, y, run) => this.input.setVirtual({ x, y, run }),
         clearStick: () => this.input.setVirtual(null),
         jump: () => this.input.pulseJump(),
+        dismiss: () => {
+          this.briefing = false;
+          this.hud.hideBriefing();
+        },
+        setMission: (seconds: number) => {
+          this.missionTime = seconds;
+          this.missionOver = false;
+        },
+        closeValves: (n: number) => {
+          const total = this.world.checkpoints.defs.length;
+          for (let i = 0; i < total; i++) this.world.checkpoints.setCollected(i, i < n);
+          this.hud.setCount(this.collectedCount(), total);
+          if (n >= total) this.winMission();
+        },
         place: (x, y, z, yaw) => {
           this.player.place(x, y, z, yaw);
           this.lookYaw = 0;
@@ -184,18 +220,26 @@ export class Game {
   start(): void {
     if (this.playing) return;
     this.playing = true;
+    this.briefing = true;
+    this.missionOver = false;
+    this.missionTime = 300;
+    this.shake = 0;
+    this.fire.clear();
     this.input.enable();
     const touch = params.touch || mobile || window.matchMedia('(pointer: coarse)').matches;
     this.hud.begin(touch);
-    this.hud.setCount(this.collectedCount(), this.world.checkpoints.defs.length);
+    this.hud.fail(false);
+    this.hud.complete(false);
+    this.hud.setCount(0, this.world.checkpoints.defs.length);
+    this.hud.setTimer('5:00', false);
     this.hud.setClock(formatHour(this.hours));
+    this.hud.showBriefing();
     this.hud.showHint(
       touch
-        ? 'Joystick à gauche : avancer. Glisser à droite pour regarder autour, la caméra revient derrière vous.'
-        : 'ZQSD ou WASD, Maj pour courir. La souris regarde autour, puis la caméra revient dans le dos. Espace : sauter.',
+        ? 'Approche une vanne et appuie sur Vanne. Le chrono est lancé après le briefing.'
+        : 'Approche une vanne et appuie sur E pour la manœuvrer. Espace : sauter.',
     );
     window.setTimeout(() => this.hud.hideHint(), 8000);
-    if (this.collectedCount() === this.world.checkpoints.defs.length) this.hud.complete(true);
     if (!touch) {
       const canvas = this.renderer.domElement;
       canvas.addEventListener('pointerdown', () => {
@@ -215,6 +259,14 @@ export class Game {
     this.followYaw = spawn.yaw + Math.PI;
     this.camYaw = this.followYaw;
     this.hud.complete(false);
+    this.hud.fail(false);
+    this.briefing = true;
+    this.missionOver = false;
+    this.missionTime = 300;
+    this.shake = 0;
+    this.fire.clear();
+    this.hud.setTimer('5:00', false);
+    this.hud.showBriefing();
     this.hud.setCount(0, this.world.checkpoints.defs.length);
     this.syncBody();
   }
@@ -309,7 +361,13 @@ export class Game {
       this.cinematic += dt;
       if (this.playing) this.playTime += dt;
       const input = this.playing ? this.input.read() : ZERO_INPUT;
-      if (this.playing) {
+      if (this.playing && !this.briefing && !this.missionOver) {
+        this.missionTime = Math.max(0, this.missionTime - dt);
+        const urgent = this.missionTime > 0 && this.missionTime <= 30;
+        this.hud.setTimer(formatMission(this.missionTime), urgent);
+        if (this.missionTime <= 0) this.explode();
+      }
+      if (this.playing && !this.briefing && !this.missionOver) {
         const sens = window.matchMedia('(pointer: coarse)').matches ? 0.0055 : 0.003;
         const looking = input.lookHeld || Math.abs(input.lookX) + Math.abs(input.lookY) > 0;
         if (looking) {
@@ -327,7 +385,7 @@ export class Game {
         this.player.step(dt, input, this.world.collision, this.camYaw);
         this.followYaw = dampAngle(this.followYaw, this.player.yaw + Math.PI, 7, dt);
         this.camYaw = this.followYaw + this.lookYaw;
-        this.collect();
+        this.operate(input);
       } else {
         this.world.simulate(dt, 0, 30);
       }
@@ -377,18 +435,48 @@ export class Game {
     void dt;
   }
 
-  private collect(): void {
+  private operate(input: FrameInput): void {
     const index = this.world.checkpoints.indexNear(this.player.x, this.player.y, this.player.z);
-    if (index < 0) return;
+    this.hud.setActHot(index >= 0);
+    if (!input.act || index < 0) return;
     const def = this.world.checkpoints.defs[index];
     this.world.checkpoints.setCollected(index, true);
     this.collectedIds.push(def.id);
-    writeSave(this.collectedIds);
-    this.hud.setCount(this.collectedCount(), this.world.checkpoints.defs.length);
-    this.hud.toast(`Vérifié · ${def.name}`);
+    const total = this.world.checkpoints.defs.length;
+    this.hud.setCount(this.collectedCount(), total);
+    this.hud.toast(`Vanne manœuvrée · ${this.collectedCount()}/${total}`);
     this.audio.confirm();
-    navigator.vibrate?.(12);
-    if (this.collectedCount() === this.world.checkpoints.defs.length) this.hud.complete(true);
+    navigator.vibrate?.(18);
+    if (this.collectedCount() === total) this.winMission();
+  }
+
+  private winMission(): void {
+    if (this.missionOver) return;
+    this.missionOver = true;
+    this.hud.win(formatMission(this.missionTime));
+  }
+
+  private explode(): void {
+    if (this.missionOver) return;
+    this.missionOver = true;
+    this.shake = 1.7;
+    this.hud.boom();
+    this.fire.clear();
+    for (let i = 0; i < 8; i++) {
+      const flame = new Mesh(
+        new ConeGeometry(0.35 + (i % 3) * 0.15, 1.6, 8),
+        new MeshBasicMaterial({ color: i % 2 ? 0xff5a1f : 0xffd27a }),
+      );
+      flame.position.set(this.player.x + (i - 4) * 0.35, 0.9, this.player.z + (i % 3) * 0.3);
+      this.fire.add(flame);
+      const smoke = new Mesh(
+        new CylinderGeometry(0.5, 0.2, 1.2, 8),
+        new MeshBasicMaterial({ color: 0x4a403c, transparent: true, opacity: 0.55 }),
+      );
+      smoke.position.set(this.player.x + (i - 4) * 0.4, 2.2, this.player.z);
+      this.fire.add(smoke);
+    }
+    window.setTimeout(() => this.hud.fail(true), 1400);
   }
 
   private updateCamera(dt: number): void {
@@ -416,6 +504,12 @@ export class Game {
     if (this.camPos.lengthSq() === 0) this.camPos.copy(this.desired);
     this.camPos.lerp(this.desired, k);
     this.camera.position.copy(this.camPos);
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt);
+      const mag = this.shake * 0.45;
+      this.camera.position.x += Math.sin(this.shake * 90) * mag;
+      this.camera.position.y += Math.cos(this.shake * 70) * mag * 0.6;
+    }
     this.camera.lookAt(this.look);
   }
 
@@ -463,10 +557,17 @@ export class Game {
     ctx.fillRect(px(-100), py(4), px(100) - px(-100), py(12) - py(4));
     for (let i = 0; i < this.world.checkpoints.defs.length; i++) {
       const d = this.world.checkpoints.defs[i];
-      ctx.fillStyle = this.world.checkpoints.collected[i] ? '#3ecf8e' : '#ffd15a';
+      const done = this.world.checkpoints.collected[i];
+      ctx.fillStyle = done ? '#3ecf8e' : 'rgba(255, 70, 50, 0.35)';
       ctx.beginPath();
-      ctx.arc(px(d.x), py(d.z), 4, 0, Math.PI * 2);
+      ctx.arc(px(d.x), py(d.z), done ? 4 : 12, 0, Math.PI * 2);
       ctx.fill();
+      if (!done) {
+        ctx.fillStyle = '#ffd15a';
+        ctx.beginPath();
+        ctx.arc(px(d.x), py(d.z), 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     const fx = Math.sin(this.player.yaw);
     const fz = Math.cos(this.player.yaw);

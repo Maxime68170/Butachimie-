@@ -4,6 +4,7 @@ export type FrameInput = {
   mag: number;
   run: boolean;
   jump: boolean;
+  act: boolean;
   lookX: number;
   lookY: number;
   /** Finger or mouse button is holding a look drag. */
@@ -30,6 +31,7 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
   const keys = new Set<string>();
   let shift = false;
   let jumpEdge = false;
+  let actEdge = false;
   let lookX = 0;
   let lookY = 0;
   let virtual: { x: number; y: number; run: boolean } | null = null;
@@ -57,6 +59,10 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
   function onDown(e: PointerEvent): void {
     if (!enabled) return;
     const target = e.target;
+    if (target instanceof Element && target.closest('#act')) {
+      actEdge = true;
+      return;
+    }
     if (target instanceof Element && target.closest('#jump')) {
       jumpEdge = true;
       e.preventDefault();
@@ -119,9 +125,13 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
       else keys.delete(e.code);
     }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') shift = down;
-    if (down && (e.code === 'Space' || e.code === 'KeyE')) {
+    if (down && e.code === 'Space') {
       e.preventDefault();
       jumpEdge = true;
+    }
+    if (down && e.code === 'KeyE') {
+      e.preventDefault();
+      actEdge = true;
     }
   }
 
@@ -187,11 +197,13 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
         mag,
         run,
         jump: jumpEdge,
+        act: actEdge,
         lookX,
         lookY,
         lookHeld,
       };
       jumpEdge = false;
+      actEdge = false;
       lookX = 0;
       lookY = 0;
       return frame;

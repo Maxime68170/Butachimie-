@@ -240,7 +240,6 @@ export function buildWorld(): World {
   col.addBox(11.2, 16.8, 0, 3, 96.8, 101.2);
   plane(windows, 14, 1.7, 96.85, 4.2, 1.3, Math.PI);
   sign(textures.epi, 18, 2.4, 96, 2.2, 0.8, -Math.PI / 2);
-  cp('badge', "Badge d'entrée", 8.2, 0, 97.5, 0);
 
   const addLamp = (x: number, z: number) => {
     batch.cyl(mats.steelDark, x, 2.6, z, 0.07, 5.2, 6, 'none');
@@ -282,8 +281,6 @@ export function buildWorld(): World {
   const deckSteps = Math.ceil(deckY / RISE);
   const stairMain = stairs('nz', -70, 0, rackZ + 0.95 + deckSteps * TREAD, deckSteps);
   stairs('nz', 16, 0, rackZ + 0.95 + deckSteps * TREAD, deckSteps);
-  cp('rack', 'Passerelle du rack', 0, deckY, rackZ, 0);
-  cp('valve', "Vanne d'unité U-12", -40, 0, rackZ + 8, 0);
 
   slab(-64.95, -63.05, rackZ, -42, deckY);
   rail(-65.15, rackZ - 0.2, -65.15, -42, deckY);
@@ -312,8 +309,6 @@ export function buildWorld(): World {
   rail(-59.2, -60.6, -59.2, -51.4, platY);
   const upSteps = Math.ceil((platY - deckY) / RISE);
   stairs('nz', -64, deckY, -51.4 + upSteps * TREAD, upSteps);
-  cp('c101-top', 'Plateforme C-101', -66.5, platY, -56, 0);
-  cp('c101-base', 'Pied de colonne C-101', -64, 0, -50.5, 0);
 
   const tanks = [
     { x: 42, z: -62, r: 6, h: 11 },
@@ -335,7 +330,6 @@ export function buildWorld(): World {
   batch.box(mats.concrete, 32.1, 0.45, -47, 0.35, 0.9, 54, 'both');
   batch.box(mats.concrete, 63, 0.45, -72.1, 62, 0.9, 0.35, 'both');
   batch.box(mats.concrete, 94, 0.45, -47, 0.35, 0.9, 50, 'both');
-  cp('bund', 'Bac de rétention', 40, 0, -30, 0);
 
   const sphere = { x: 82, z: -38, r: 4.7, cy: 7.7 };
   const sphereGeo = new SphereGeometry(sphere.r, 18, 14);
@@ -359,7 +353,6 @@ export function buildWorld(): World {
   rail(sphere.x + 6.4, sphere.z - 6.4, sphere.x + 6.4, sphere.z + 6.4, eq);
   const sphereSteps = Math.ceil(eq / RISE);
   stairs('nz', sphere.x, 0, sphere.z + 6.4 + sphereSteps * TREAD, sphereSteps);
-  cp('sphere', 'Sphère S-201', sphere.x + 3.4, eq, sphere.z, Math.PI / 2);
   const small = new SphereGeometry(3.6, 14, 12);
   m.makeTranslation(34, 6.2, -30);
   batch.add(small, mats.tank, m, 'both');
@@ -390,7 +383,6 @@ export function buildWorld(): World {
   slab(towerA.x - 8.6, towerA.x + 8.6, towerA.z - 8.6, towerA.z + 8.6, coolY, mats.steelDark, 0.12);
   const coolSteps = Math.ceil(coolY / RISE);
   stairs('nz', towerA.x, 0, towerA.z + 8.6 + coolSteps * TREAD, coolSteps, 1.3);
-  cp('cooling', 'Tour de refroidissement', towerA.x + 5.5, coolY, towerA.z, 0);
   const water = (x: number, z: number, w: number, d: number) => {
     const mesh = new Mesh(new PlaneGeometry(w, d), mats.water);
     mesh.rotation.x = -Math.PI / 2;
@@ -406,14 +398,12 @@ export function buildWorld(): World {
   batch.cyl(mats.lineYellow, flare.x, flare.h - 1.2, flare.z, 0.7, 0.8, 8, 'none');
   col.addCyl(flare.x, flare.z, 0.7, 0, flare.h);
   sign(textures.flare, flare.x - 6, 2.2, flare.z + 2, 2.4, 0.9, Math.PI);
-  cp('flare', 'Périmètre torchère', flare.x - 8, 0, flare.z + 2, 0);
   const stack = { x: 70, z: 20, h: 24 };
   batch.cyl(mats.concreteDark, stack.x, stack.h / 2, stack.z, 1.15, stack.h, 10, 'both');
   batch.cyl(mats.red, stack.x, stack.h - 1.2, stack.z, 1.22, 1.1, 10, 'none');
   batch.cyl(mats.whitePaint, stack.x, stack.h - 2.5, stack.z, 1.22, 1.1, 10, 'none');
   col.addCyl(stack.x, stack.z, 1.2, 0, stack.h);
 
-  cp('roof', 'Salle de contrôle', 15, 0, 78, Math.PI / 2);
 
   const wx0 = 24;
   const wx1 = 62;
@@ -431,7 +421,6 @@ export function buildWorld(): World {
   stairs('nz', 40, 0, 56.2 + dockSteps * TREAD, dockSteps, 2.2);
   plane(doors, (wx0 + wx1) / 2, 2.4, wz1 + 0.08, 16, 4.2, 0);
   sign(textures.dock, 50, 3.2, 56.4, 2.6, 0.8, 0);
-  cp('dock', 'Quai de chargement', 46, 1.05, 53, 0);
 
   const truck = (x: number, z: number, cab: number) => {
     batch.box(mats.steelDark, x, 0.85, z + 0.4, 2.35, 0.35, 7.4, 'both');
@@ -473,7 +462,6 @@ export function buildWorld(): World {
     batch.cyl(mats.steel, x, 2.7, 72, 0.35, 0.45, 8, 'none');
     col.addBox(x - 4.3, x + 4.3, 0, 2.5, 70.5, 73.5);
   }
-  cp('rail', 'Wagon-citerne', 36, 0, 75.2, 0);
   sign(textures.danger, 18, 2.1, 68, 1.8, 0.8, Math.PI / 2);
   sign(textures.atex, 78, 2.1, -20, 1.6, 0.7, Math.PI);
   sign(textures.smoke, -30, 2.2, 16, 1.8, 0.7, 0);
@@ -562,6 +550,19 @@ export function buildWorld(): World {
   const processLights = buildProcess(batch, col);
   batch.build(group);
   group.add(processLights);
+  const valves: Array<[string, number, number, number]> = [
+    ['v1', -14, 0, 58],
+    ['v2', 16, 0, 48],
+    ['v3', -6, 0, 8],
+    ['v4', -36, 0, -16],
+    ['v5', 22, 0, -16],
+    ['v6', 52, 0, -18],
+    ['v7', -28, 0, -42],
+    ['v8', 74, 0, 6],
+    ['v9', 40, 0, 58],
+    ['v10', -78, 0, 28],
+  ];
+  for (const [id, x, y, z] of valves) cp(id, 'Vanne', x, y, z, 0);
   const checkpoints = createCheckpoints(checks);
   const fx = createFx({
     steam: [

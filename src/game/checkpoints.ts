@@ -30,7 +30,8 @@ export type CheckpointSystem = {
   indexNear: (x: number, y: number, z: number) => number;
 };
 
-const YELLOW = new Color(0xffd15a);
+const YELLOW = new Color(0xf0c14a);
+const RED = new Color(0xd32f2f);
 const GREEN = new Color(0x3ecf8e);
 const UP = new Vector3(0, 1, 0);
 const Z_AXIS = new Vector3(0, 0, 1);
@@ -83,10 +84,12 @@ export function createCheckpoints(defs: CheckDef[]): CheckpointSystem {
   const qYaw = new Quaternion();
   const qSpin = new Quaternion();
   const q = new Quaternion();
+  const angle = defs.map(() => 0);
+  const spinLeft = defs.map(() => 0);
   let spin = 0;
 
   function paint(i: number): void {
-    const color = collected[i] ? GREEN : YELLOW;
+    const color = collected[i] ? GREEN : i % 2 === 0 ? YELLOW : RED;
     wheel.setColorAt(i, color);
     ring.setColorAt(i, color);
     beacon.setColorAt(i, color);
@@ -112,14 +115,20 @@ export function createCheckpoints(defs: CheckDef[]): CheckpointSystem {
     object,
     setCollected(index, value) {
       collected[index] = value;
+      if (value) spinLeft[index] = Math.PI * 4;
       paint(index);
     },
     update(dt) {
       spin += dt * 1.6;
       for (let i = 0; i < defs.length; i++) {
         const d = defs[i];
+        if (spinLeft[i] > 0) {
+          const step = Math.min(spinLeft[i], dt * 16);
+          spinLeft[i] -= step;
+          angle[i] += step;
+        }
         qYaw.setFromAxisAngle(UP, d.yaw ?? 0);
-        qSpin.setFromAxisAngle(Z_AXIS, collected[i] ? 0 : spin + i);
+        qSpin.setFromAxisAngle(Z_AXIS, collected[i] ? angle[i] : spin + i);
         q.multiplyQuaternions(qYaw, qSpin);
         dummy.position.set(d.x, d.y + 1.02, d.z);
         dummy.quaternion.copy(q);

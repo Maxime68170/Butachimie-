@@ -6,6 +6,14 @@ export type Hud = {
   setCount: (n: number, total: number) => void;
   toast: (text: string) => void;
   complete: (show: boolean) => void;
+  fail: (show: boolean) => void;
+  win: (timeLeft: string) => void;
+  showBriefing: () => void;
+  hideBriefing: () => void;
+  onBriefing: (cb: () => void) => void;
+  setTimer: (text: string, urgent: boolean) => void;
+  setActHot: (on: boolean) => void;
+  boom: () => void;
   onReplay: (cb: () => void) => void;
   setClock: (text: string) => void;
   showHint: (text: string) => void;
@@ -36,7 +44,14 @@ export function createHud(): Hud {
   const hint = must<HTMLElement>('hint');
   const clock = must<HTMLElement>('clock');
   const done = must<HTMLElement>('done');
+  const failEl = must<HTMLElement>('fail');
+  const briefing = must<HTMLElement>('briefing');
+  const timer = must<HTMLElement>('timer');
+  const act = must<HTMLButtonElement>('act');
+  const flash = must<HTMLElement>('flash');
+  const winTime = must<HTMLElement>('win-time');
   const replay = must<HTMLButtonElement>('replay');
+  const replayFail = must<HTMLButtonElement>('replay-fail');
   const map = must<HTMLCanvasElement>('map');
   const markers = must<HTMLElement>('markers');
   const joystick = must<HTMLElement>('joystick');
@@ -66,11 +81,13 @@ export function createHud(): Hud {
       document.body.classList.toggle('touch', touch);
       joystick.hidden = !touch;
       must<HTMLElement>('jump').hidden = !touch;
+      act.hidden = !touch;
     },
     setTouch(on: boolean) {
       document.body.classList.toggle('touch', on);
       joystick.hidden = !on;
       must<HTMLElement>('jump').hidden = !on;
+      act.hidden = !on;
     },
     setCount(n, totalN) {
       count.textContent = String(n);
@@ -89,8 +106,37 @@ export function createHud(): Hud {
     complete(show) {
       done.hidden = !show;
     },
+    fail(show) {
+      failEl.hidden = !show;
+    },
+    win(timeLeft) {
+      winTime.textContent = `Temps restant : ${timeLeft}`;
+      done.hidden = false;
+    },
+    showBriefing() {
+      briefing.hidden = false;
+    },
+    hideBriefing() {
+      briefing.hidden = true;
+    },
+    onBriefing(cb) {
+      must<HTMLButtonElement>('brief-go').addEventListener('click', cb);
+    },
+    setTimer(text, urgent) {
+      timer.textContent = text;
+      timer.classList.toggle('pulse', urgent);
+    },
+    setActHot(on) {
+      act.classList.toggle('hot', on);
+    },
+    boom() {
+      flash.classList.remove('boom');
+      void flash.offsetWidth;
+      flash.classList.add('boom');
+    },
     onReplay(cb) {
       replay.addEventListener('click', cb);
+      replayFail.addEventListener('click', cb);
     },
     setClock(text) {
       clock.textContent = text;
