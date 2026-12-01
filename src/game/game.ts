@@ -26,6 +26,7 @@ import { createPlayer } from './player';
 import { createRemotes } from './remotes';
 import { insideControl, ROOM } from './controlroom';
 import { insideLab, LAB } from './lab';
+import { bounds, roads, spawn as mapSpawn, zones } from './layout';
 import { buildWorld } from './plant';
 import { clearSave, loadSave } from './save';
 import { aimFill, createAtmosphere } from './sky';
@@ -430,15 +431,15 @@ export class Game {
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.09;
     this.podium.add(disc, ring);
-    this.podium.position.set(1.55, 0, 112);
+    this.podium.position.set(mapSpawn.x, 0, mapSpawn.z);
     this.scene.add(this.podium);
-    this.menuKey.position.set(0.1, 3.1, 114.8);
-    this.menuKey.target.position.set(1.55, 1.1, 112);
+    this.menuKey.position.set(mapSpawn.x - 1.4, 3.1, mapSpawn.z + 2.8);
+    this.menuKey.target.position.set(mapSpawn.x, 1.1, mapSpawn.z);
     this.menuKey.castShadow = false;
     this.scene.add(this.menuKey, this.menuKey.target);
     const rim = new SpotLight(0x9ec4ff, 0, 10, Math.PI / 6, 0.8, 1);
-    rim.position.set(3.2, 2.2, 110.4);
-    rim.target.position.set(1.55, 1.2, 112);
+    rim.position.set(mapSpawn.x + 1.6, 2.2, mapSpawn.z + 1.6);
+    rim.target.position.set(mapSpawn.x, 1.2, mapSpawn.z);
     this.scene.add(rim, rim.target);
     this.menuKey.userData.rim = rim;
   }
@@ -446,7 +447,7 @@ export class Game {
   private presentMenu(dt: number): void {
     this.menuYaw += dt * this.menuSpin;
     this.podium.visible = true;
-    this.character.root.position.set(1.55, 0, 112);
+    this.character.root.position.set(mapSpawn.x, 0, mapSpawn.z);
     this.character.setYaw(this.menuYaw);
     const rim = this.menuKey.userData.rim as SpotLight | undefined;
     if (rim) rim.intensity = 12;
@@ -624,8 +625,8 @@ export class Game {
     const py = this.player.y;
     const pz = this.player.z;
     if (!this.playing) {
-      this.desired.set(0.15, 1.45, 115.6);
-      this.look.set(1.55, 1.05, 112);
+      this.desired.set(mapSpawn.x - 1.3, 1.55, mapSpawn.z + 3.8);
+      this.look.set(mapSpawn.x, 1.05, mapSpawn.z);
       this.menuKey.intensity = 28;
     } else {
       this.menuKey.intensity = 0;
@@ -683,20 +684,28 @@ export class Game {
     if (!ctx) return;
     const w = canvas.width;
     const h = canvas.height;
-    const x0 = -120;
-    const x1 = 120;
-    const z0 = -100;
-    const z1 = 130;
+    const x0 = bounds.minX;
+    const x1 = bounds.maxX;
+    const z0 = bounds.minZ;
+    const z1 = bounds.maxZ;
     const px = (x: number) => ((x - x0) / (x1 - x0)) * w;
     const py = (z: number) => ((z - z0) / (z1 - z0)) * h;
+    const fill = (minX: number, maxX: number, minZ: number, maxZ: number) => {
+      ctx.fillRect(px(minX), py(minZ), px(maxX) - px(minX), py(maxZ) - py(minZ));
+    };
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = '#6d7870';
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#8d949c';
-    ctx.fillRect(px(-110), py(-90), px(110) - px(-110), py(90) - py(-90));
+    fill(bounds.minX + 6, bounds.maxX - 6, bounds.minZ + 6, bounds.maxZ - 8);
     ctx.fillStyle = '#3a4046';
-    ctx.fillRect(px(-5), py(-84), px(5) - px(-5), py(120) - py(-84));
-    ctx.fillRect(px(-100), py(4), px(100) - px(-100), py(12) - py(4));
+    for (const road of roads) fill(road.minX, road.maxX, road.minZ, road.maxZ);
+    ctx.fillStyle = '#1a4c56';
+    fill(zones.pit.minX, zones.pit.maxX, zones.pit.minZ, zones.pit.maxZ);
+    ctx.fillStyle = '#5c656e';
+    for (const zone of [zones.sdc, zones.chaufferie, zones.synthese, zones.distillation, zones.mixte]) {
+      fill(zone.minX, zone.maxX, zone.minZ, zone.maxZ);
+    }
     if (!this.free) for (let i = 0; i < this.world.checkpoints.defs.length; i++) {
       const d = this.world.checkpoints.defs[i];
       const done = this.world.checkpoints.collected[i];

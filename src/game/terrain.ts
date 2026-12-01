@@ -1,9 +1,10 @@
 import { BufferAttribute, Color, PlaneGeometry } from 'three';
+import { bounds, pitDepth } from './layout';
 import { mats } from './materials';
 import { Mesh } from 'three';
 import { smoothstep } from './math';
 
-export const PAD = { minX: -110, maxX: 110, minZ: -90, maxZ: 90 };
+export const PAD = { minX: bounds.minX, maxX: bounds.maxX, minZ: bounds.minZ, maxZ: bounds.maxZ };
 
 function hash(ix: number, iz: number): number {
   let n = ix * 374761393 + iz * 668265263;
@@ -36,7 +37,6 @@ export function outsideDist(x: number, z: number): number {
 }
 
 export function terrainHeight(x: number, z: number): number {
-  if (z > 86 && z < 140 && Math.abs(x) < 11) return 0;
   const dist = outsideDist(x, z);
   if (dist <= 0) return 0;
   const blend = smoothstep(0, 18, dist);
@@ -56,10 +56,13 @@ export function terrainMesh(): Mesh {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    const h = terrainHeight(x, z);
+    const drop = pitDepth(x, z);
+    const h = terrainHeight(x, z) - drop;
     pos.setY(i, h);
     const n = valueNoise(x * 0.08, z * 0.08);
-    if (outsideDist(x, z) <= 0) {
+    if (drop > 1) {
+      color.setRGB(0.08, 0.22, 0.26).lerp(concrete, Math.max(0, 1 - drop / 8));
+    } else if (outsideDist(x, z) <= 0) {
       color.copy(concrete).multiplyScalar(0.92 + n * 0.1);
     } else if (h < 1.4) {
       color.setRGB(0.82, 0.9, 0.72).lerp(dry, n * 0.15);
