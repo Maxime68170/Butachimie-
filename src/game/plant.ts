@@ -68,6 +68,12 @@ export function buildWorld(): World {
     slab(batch, mats.asphalt, road, 0.08, 0.05, 'receive');
     col.addFloor(road.minX, road.maxX, road.minZ, road.maxZ, 0.09);
   }
+  for (const spot of puddles()) {
+    batch.box(mats.wet, spot.x, spot.y, spot.z, spot.w, 0.015, spot.d, 'none');
+  }
+  for (const grate of drains()) {
+    batch.box(mats.steelDark, grate.x, 0.2, grate.z, 0.7, 0.04, 1.4, 'none');
+  }
   centerline(batch, roads[0]);
   centerline(batch, roads[2]);
 
@@ -131,8 +137,11 @@ export function buildWorld(): World {
   const steamColumn = { x: column55b.x, z: column55b.z, h: 18 };
   const fx = createFx({
     steam: [
-      { x: steamColumn.x - 18, y: steamColumn.h, z: steamColumn.z },
-      { x: steamColumn.x + 18, y: steamColumn.h, z: steamColumn.z },
+      { x: steamColumn.x, y: steamColumn.h, z: steamColumn.z },
+      { x: columns55aSouth[0].x, y: 22, z: columns55aSouth[0].z },
+      { x: columns55aSouth[4].x, y: 22, z: columns55aSouth[4].z },
+      { x: columns55aNorth[1].x, y: 22, z: columns55aNorth[1].z },
+      { x: columns55aNorth[4].x, y: 22, z: columns55aNorth[4].z },
     ],
     smoke: { x: stack.x, y: stack.h, z: stack.z },
     flame: { x: stack.x, y: stack.h, z: stack.z },
@@ -335,6 +344,29 @@ function railLoop(batch: Batcher, col: Collision, x0: number, x1: number, z0: nu
 function lamp(batch: Batcher, x: number, z: number): void {
   batch.cyl(mats.steelDark, x, 2.2, z, 0.08, 4.4, 5, 'none');
   batch.box(mats.mustard, x, 4.5, z, 0.55, 0.16, 0.28, 'none');
+}
+
+function puddles(): { x: number; y: number; z: number; w: number; d: number }[] {
+  const road = roads[0];
+  const cx = (road.minX + road.maxX) / 2;
+  return [
+    { x: cx, y: 0.11, z: 20, w: 2.4, d: 1.2 },
+    { x: cx + 1.2, y: 0.11, z: 48, w: 1.8, d: 2.6 },
+    { x: zones.mixte.minX + 8, y: 0.21, z: zones.mixte.minZ + 6, w: 2.2, d: 1.4 },
+    { x: zones.distillation.minX + 10, y: 0.21, z: zones.distillation.maxZ - 3, w: 3, d: 1.5 },
+    { x: zones.synthese.minX + 12, y: 0.21, z: zones.synthese.maxZ - 4, w: 2.4, d: 1.6 },
+    { x: (zones.chaufferie.minX + zones.chaufferie.maxX) / 2, y: 0.21, z: zones.chaufferie.maxZ - 2, w: 2.8, d: 1.3 },
+  ];
+}
+
+function drains(): { x: number; z: number }[] {
+  const road = roads[2];
+  const cz = (road.minZ + road.maxZ) / 2;
+  return [
+    { x: road.minX + 12, z: cz },
+    { x: (road.minX + road.maxX) / 2, z: cz },
+    { x: road.maxX - 14, z: cz },
+  ];
 }
 
 function lampPoints(): { x: number; y: number; z: number }[] {

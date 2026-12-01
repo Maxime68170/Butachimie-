@@ -16,6 +16,7 @@ import {
   Sprite,
   SpriteMaterial,
 } from 'three';
+import { detectTier } from './graphics';
 import { softCircle } from './materials';
 
 type Puff = { x0: number; z0: number; y: number; speed: number; spread: number; height: number };
@@ -79,10 +80,34 @@ export function createFx(opts: {
     return { mesh, puffs };
   }
 
-  const steam = makePuffs(opts.steam, 36, 0xf7f8f6, 0.22, 18);
-  const steamCore = makePuffs(opts.steam, 16, 0xd5ddd8, 0.16, 9);
-  const smoke = makePuffs([opts.smoke], 28, 0x8e9498, 0.2, 20);
+  const tier = detectTier();
+  const steamCount = tier === 'bas' ? 10 : tier === 'moyen' ? 18 : 28;
+  const steam = makePuffs(opts.steam, steamCount, 0xf7f8f6, 0.22, 18);
+  const steamCore = makePuffs(opts.steam, Math.max(6, steamCount >> 1), 0xd5ddd8, 0.16, 9);
+  const smoke = makePuffs([opts.smoke], tier === 'bas' ? 10 : 22, 0x8e9498, 0.2, 20);
   const dummy = new Object3D();
+
+  const sparkCount = tier === 'bas' ? 0 : 18;
+  const sparkGeo = new BufferGeometry();
+  const sparkPos = new Float32Array(Math.max(1, sparkCount) * 3);
+  const sparkLife = new Float32Array(Math.max(1, sparkCount));
+  for (let i = 0; i < sparkCount; i++) sparkLife[i] = Math.random();
+  sparkGeo.setAttribute('position', new BufferAttribute(sparkPos, 3));
+  const sparks = new Points(
+    sparkGeo,
+    new PointsMaterial({
+      map: soft,
+      color: 0xffb15a,
+      size: 0.35,
+      transparent: true,
+      opacity: tier === 'bas' ? 0 : 0.9,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      fog: false,
+    }),
+  );
+  sparks.frustumCulled = false;
+  if (sparkCount > 0) object.add(sparks);
 
   function stepPuffs(
     pack: { mesh: InstancedMesh; puffs: Puff[] },
@@ -176,14 +201,30 @@ export function createFx(opts: {
     object,
     update(dt, night) {
       time += dt;
-    stepPuffs(steam, opts.steam, 36, dt);
-    stepPuffs(steamCore, opts.steam, 16, dt);
-    stepPuffs(smoke, [opts.smoke], 28, dt);
+    stepPuffs(steam, opts.steam, steamCount, dt);
+    stepPuffs(steamCore, opts.steam, Math.max(6, steamCount >> 1), dt);
+    stepPuffs(smoke, [opts.smoke], tier === 'bas' ? 10 : 22, dt);
       const flick = 0.85 + Math.sin(time * 17) * 0.08 + Math.sin(time * 29) * 0.06;
       flame.scale.set(flick, 0.9 + flick * 0.3, flick);
       flame2.scale.set(flick * 1.05, 0.85 + Math.sin(time * 13) * 0.15, flick * 1.05);
       glow.scale.setScalar(6.2 + flick);
       (lampPoints.material as PointsMaterial).opacity = night * 0.95;
+      if (sparkCount > 0) {
+        const attr = sparkGeo.getAttribute('position') as BufferAttribute;
+        for (let i = 0; i < sparkCount; i++) {
+          sparkLife[i] += dt * (0.8 + (i % 5) * 0.15);
+          if (sparkLife[i] > 1) sparkLife[i] -= 1;
+          const life = sparkLife[i];
+          const ang = i * 1.7;
+          attr.setXYZ(
+            i,
+            opts.flame.x + Math.cos(ang) * life * 1.4,
+            opts.flame.y + 1.2 + life * 3.4,
+            opts.flame.z + Math.sin(ang) * life * 1.4,
+          );
+        }
+        attr.needsUpdate = true;
+      }
     },
   };
 }
