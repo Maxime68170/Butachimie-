@@ -71,38 +71,38 @@ try {
   await ground('parking-vue-lec', -64, 4, -0.9, 0.22, 8);
   await ground('facade-lec', -33.5, 50, Math.PI, 0.12, 9);
   await ground('facade-fosse', 0, -1, Math.PI, 0.12, 9);
-  await ground('facade-55A', 63, 12, Math.PI, 0.12, 9);
+  await ground('facade-55A', 63, -27.5, 0, 0.3, 7);
   await ground('facade-55B', 66, -26, Math.PI, 0.12, 9);
-  await ground('facade-mixtes', 60, 6, 0, 0.12, 9);
+  await ground('facade-mixtes', 67, 8.5, 0, 0.25, 7);
   await ground('facade-guard', -48, 70, -Math.PI / 2 + 0.4, 0.15, 7);
   {
     const [x, z] = lab(0, 1.4); await ground('labo-interieur-laborantins', x, z, -Math.PI / 2, 0.12, 3.8);
     const [x2, z2] = lab(3.2, 5.2); await ground('labo-interieur-fond', x2, z2, -Math.PI / 2 - 0.4, 0.2, 4.2);
     const [x3, z3] = lab(-6.2, 3.2); await ground('labo-sapin', x3, z3, Math.PI / 2 + 0.5, 0.1, 4.2);
     const [c1, c2] = caf(0, 1.6); await ground('cafeteria-interieur', c1, c2, -Math.PI / 2, 0.15, 3.8);
-    const [d1, d2] = caf(-4.8, 4.4); await ground('cafeteria-dame-cantine', d1, d2, Math.PI, 0.1, 3.4);
+    const [d1, d2] = caf(-3.6, 1.5); await ground('cafeteria-dame-cantine', d1, d2, -2.43, 0.12, 2.8, -0.6);
     const [t1, t2] = caf(4.0, 3.0); await ground('cafeteria-sapin', t1, t2, -Math.PI / 2 + 1.0, 0.1, 4.6);
     const [v1, v2] = ves(0, 1.6); await ground('vestiaires-interieur-plafond', v1, v2, -Math.PI / 2, 0.15, 3.8);
   }
-  await ground('lec-sapin-ouest', -41, 31.5, -Math.PI / 2, 0.15, 4.5);
-  await ground('lec-sapin-est', -26, 31.5, Math.PI / 2, 0.15, 4.5);
+  await ground('lec-sapin-ouest', -44.4, 34.4, -Math.PI / 2, 0.12, 3.6);
+  await ground('lec-sapin-est', -22.7, 34.4, Math.PI / 2, 0.12, 3.6);
   await ground('lec-ecrans-pnj-face', -40.2, 27.0, Math.PI, 0.1, 3.0);
   await ground('lec-couloir-bureaux', -46.5, 9.5, Math.PI / 2, 0.08, 4.0);
   await ground('lec-bureaux-vue', -33.5, 9.6, Math.PI, 0.05, 3.2);
   await page.close();
   if (want('lec-pnj') || want('npc') || want('jeff')) {
     const hp = await open('', true);
-    const talk = async (name, x, z, yaw, pitch, dist, ms = 3500) => {
+    const talk = async (name, x, z, yaw, pitch, dist, ms = 1500, look = 0) => {
       if (!want(name)) return;
-      await hp.evaluate((x, z, yaw, pitch, dist) => { window.__nordchim.place(x, 0, z, yaw); window.__nordchim.frame(pitch, 0, dist); }, x, z, yaw, pitch, dist);
+      await hp.evaluate((x, z, yaw, pitch, dist, look) => { window.__nordchim.place(x, 0, z, yaw); window.__nordchim.frame(pitch, look, dist); }, x, z, yaw, pitch, dist, look);
       await wait(ms);
       await hp.screenshot({ path: `${out}/${name}.png` });
       console.log('shot', name);
     };
-    await talk('npc-lec-amj-vire', -30.5, 11.6, Math.PI, 0.08, 3.4, 4500);
-    await talk('npc-lec-fabrication-vire', -23.4, 11.6, Math.PI, 0.08, 3.4, 4500);
-    { const [x, z] = lab(-3.8, 4.2); await talk('npc-labo-laborantin', x, z, Math.PI, 0.1, 3.4, 4500); }
-    { const [x, z] = caf(-4.4, 4.4); await talk('npc-cafeteria-dame', x, z, Math.PI, 0.1, 3.4, 4500); }
+    await talk('npc-lec-amj-vire', -28.0, 10.8, -2.26, 0.1, 2.6, 1500, -0.6);
+    await talk('npc-lec-fabrication-vire', -22.5, 10.8, -2.55, 0.1, 2.6, 1500, -0.6);
+    { const [x, z] = lab(-2.5, 0.8); await talk('npc-labo-laborantin', x, z, -2.26, 0.1, 2.8, 1500, -0.6); }
+    { const [x, z] = caf(-3.6, 1.5); await talk('npc-cafeteria-dame', x, z, -2.43, 0.12, 2.8, 1500, -0.6); }
     // Jeff sits in the first parked car
     if (want('jeff')) {
       await hp.evaluate(() => { window.__nordchim.place(-54.9, 0, 7.9, Math.PI); });
@@ -110,7 +110,7 @@ try {
       await hp.evaluate(() => window.__nordchim.use());
       await wait(1500);
       console.log('car', JSON.stringify(await hp.evaluate(() => window.__nordchim.carState)));
-      for (const [name, look, pitch, dist] of [['jeff-assis-voiture-cote', 0.6, 0.12, 3.6], ['jeff-assis-voiture-avant', -1.0, 0.1, 3.2], ['jeff-assis-voiture-dessus', 0.3, 0.7, 4.4]]) {
+      for (const [name, look, pitch, dist] of [['jeff-assis-voiture-cote', 1.5, 0.12, 3.2], ['jeff-assis-voiture-avant', 2.6, 0.1, 3.0], ['jeff-assis-voiture-dessus', 1.0, 0.75, 4.2]]) {
         await hp.evaluate((p, l, d) => window.__nordchim.frame(p, l, d), pitch, look, dist);
         await wait(2500);
         await hp.screenshot({ path: `${out}/${name}.png` });
