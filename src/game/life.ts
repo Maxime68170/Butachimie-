@@ -284,7 +284,7 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
       if (dist(crewMid, p.x, p.z) < 17 && ready('chant', clock, 8.5)) {
         const member = CREW[(chantN * 3 + 1) % CREW.length];
         const at = { x: spots.gate.x + member.x, z: spots.gate.z + member.z };
-        say(ctx, 'chant', (['s1', 's2', 's3'] as const)[chantN % 3], at, 2.25);
+        say(ctx, 'chant', (['s4', 's1', 's2', 's3'] as const)[chantN % 4], at, 2.25);
         chantN += 1;
       }
       // sleeper

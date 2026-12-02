@@ -18,4 +18,15 @@ try {
     const r = await page.evaluate(() => ({ cool: window.__nordchim.life().bubbles, text: [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && /viré|échantillons|lunettes|mon grand|choucroute/i.test(e.textContent)).map((e) => e.textContent) }));
     console.log(n, JSON.stringify(r));
   }
+  // piquet CGT à l'entrée : le premier cri est « On les emmerde ! »
+  await page.evaluate(() => window.__nordchim.place(-40, 0, 66, Math.PI));
+  await wait(3000);
+  const picket = await page.evaluate(() => ({
+    cool: window.__nordchim.life().bubbles,
+    text: [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && /emmerde|lâche rien|CGT|Tous ensemble/i.test(e.textContent || '')).map((e) => e.textContent),
+  }));
+  console.log('picket', JSON.stringify(picket));
+  if (!picket.text.some((t) => /On les emmerde !/.test(t || ''))) {
+    throw new Error('le piquet CGT n\'a pas crié « On les emmerde ! » : ' + JSON.stringify(picket));
+  }
 } finally { await browser.close(); }

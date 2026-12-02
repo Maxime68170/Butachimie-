@@ -459,7 +459,10 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
     b.cyl(mat, x, y0 + h / 2, z, r, h, seg, 'none');
   };
   const addMesh = (mesh: Object3D, castShadow = false): void => {
-    object.add(mesh);
+    // Must be parented to `host` (the rotated building), not the untransformed root.
+    // Otherwise posters, glass sashes, vending faces, etc. appear in design
+    // coordinates in the yard east of the LEC — the « fantômes » on iPhone.
+    host.add(mesh);
     mesh.traverse((o) => {
       if (o instanceof Mesh) o.castShadow = castShadow;
     });

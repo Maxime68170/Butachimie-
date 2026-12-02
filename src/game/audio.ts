@@ -8,7 +8,7 @@
 export type VoiceId =
   | 'l1' | 'l2' | 'l3'
   | 'g1'
-  | 's1' | 's2' | 's3'
+  | 's1' | 's2' | 's3' | 's4'
   | 'b1' | 'b2'
   | 'o1' | 'o2' | 'o3'
   | 'v1'
@@ -18,7 +18,7 @@ export type VoiceId =
 
 /** Text of every clip: bubble text and speechSynthesis fallback. */
 export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; speech?: Array<{ text: string; lang: 'fr-FR' | 'de-DE' }> }> = {
-  l1: { text: 'Suce mes boules !', lang: 'fr-FR', speech: [{ text: 'Suce mes bouuuuules !', lang: 'fr-FR' }] },
+  l1: { text: 'Suce mes boules !', lang: 'fr-FR', speech: [{ text: 'Suce mes bouuules !', lang: 'fr-FR' }] },
   l2: { text: 'N\'arrête !', lang: 'fr-FR' },
   l3: { text: 'J\'adore rigoler là !', lang: 'fr-FR' },
   // the hidden German foreman: French sentence between two German words
@@ -34,6 +34,7 @@ export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; sp
   s1: { text: 'On lâche rien !', lang: 'fr-FR' },
   s2: { text: 'CGT ! CGT ! On est là !', lang: 'fr-FR' },
   s3: { text: 'Tous ensemble, tous ensemble !', lang: 'fr-FR' },
+  s4: { text: 'On les emmerde !', lang: 'fr-FR' },
   b1: { text: 'Bonjour ! Votre badge, s\'il vous plaît ?', lang: 'fr-FR' },
   b2: { text: 'Pas de badge, pas d\'entrée… Je plaisante, allez-y !', lang: 'fr-FR' },
   o1: { text: 'Alerte HCN ! Il faut trouver les dix vannes !', lang: 'fr-FR' },
