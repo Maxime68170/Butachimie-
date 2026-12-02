@@ -26,6 +26,7 @@ import { createDelivery } from './delivery';
 import { CREW } from './picket';
 import { GUARD } from './entrance';
 import { createSmokers } from './smokers';
+import { createQueueQueen, createTensionNpc } from './ronfleur';
 
 export type Pt = { x: number; z: number };
 
@@ -62,9 +63,17 @@ function std(color: number, rough = 0.7): MeshStandardMaterial {
   return new MeshStandardMaterial({ color, roughness: rough });
 }
 
+let talkUntil = 0;
+
+/** Real time: bubbles and the one-at-a-time queue are in wall seconds, not game time. */
+const wallNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+
 function say(ctx: LifeCtx, key: string, id: VoiceId, at: Pt, h: number, text?: string): void {
+  const spoken = text ?? VOICES[id].text;
+  const ms = Math.max(2200, spoken.length * 75);
+  talkUntil = Math.max(talkUntil, wallNow() + ms / 1000 + 0.25);
   ctx.audio.voice(id, at);
-  ctx.bubble(key, text ?? VOICES[id].text, () => ({ x: at.x, y: h, z: at.z }), Math.max(2200, VOICES[id].text.length * 75));
+  ctx.bubble(key, spoken, () => ({ x: at.x, y: h, z: at.z }), ms);
 }
 
 export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
@@ -72,8 +81,11 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
   const talkN: number[] = [];
   const cool: Record<string, number> = {};
   const ready = (name: string, now: number, gap: number): boolean => {
+    if (wallNow() < talkUntil) return false;
     if ((cool[name] ?? 0) > now) return false;
     cool[name] = now + gap;
+    // Reserve the global slot until say() fills in the real duration.
+    talkUntil = wallNow() + 4.8;
     return true;
   };
   let clock = 0;
@@ -117,6 +129,11 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
   const smokers = createSmokers(ctx.collision);
   object.add(smokers.object);
   const smokeN: number[] = [];
+
+  const tension = createTensionNpc();
+  object.add(tension.object);
+  const queen = createQueueQueen(ctx.collision);
+  object.add(queen.object);
 
   // ----- German foreman behind a distillation column, ordinary site clothing
   const col = columns55aSouth[4];
@@ -293,7 +310,7 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
       if (fstate === 'hidden') startForeman(0, 0);
     },
     debug() {
-      return { foreman: fstate, foremanAt: { ...fpos }, home, truck: truckState, truckZ, cat: catT, courier: delivery.at, smokers: smokers.npcs.map((n) => n.at), bubbles: Object.keys(cool) };
+      return { foreman: fstate, foremanAt: { ...fpos }, home, truck: truckState, truckZ, cat: catT, courier: delivery.at, smokers: smokers.npcs.map((n) => n.at), tension: { ...tension.at }, queen: { x: queen.at.x, z: queen.at.z, blocked: queen.blocked() }, bubbles: Object.keys(cool) };
     },
     update(dt, p) {
       clock += dt;
@@ -345,6 +362,11 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
         const id: VoiceId = coffeeN++ % 2 === 0 ? 'c1' : 'c2';
         window.setTimeout(() => say(ctx, 'coffee', id, spots.coffee, 1.75), 600);
       }
+      // standing operator by the photo sleeper (before the generic sitters, so his line wins)
+      tension.update(dt, p.x, p.z);
+      if (dist(tension.at, p.x, p.z) < 6.5 && ready('tension', clock, 16)) {
+        say(ctx, 'tension', 'h1', tension.at, 1.85);
+      }
       // control-room operators
       for (const op of spots.operators) {
         if (op === spots.sleeper) continue;
@@ -355,7 +377,19 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
           break;
         }
       }
-      // the two bosses in their offices: "T'es viré !" when someone walks in
+      // woman patrolling the LEC corridors: every ~17 s in earshot, and when the player comes close
+      queen.update(dt, p.x, p.z);
+      {
+        const dq = dist(queen.at, p.x, p.z);
+        const wantClose = dq < 8 && (cool['queen-near'] ?? 0) <= clock;
+        const wantBeat = dq < 36 && (cool['queen'] ?? 0) <= clock;
+        if ((wantClose || wantBeat) && ready('queen-say', clock, 0.05)) {
+          if (wantClose) cool['queen-near'] = clock + 10;
+          if (wantBeat) cool['queen'] = clock + 17;
+          say(ctx, 'queen', 'q1', queen.at, 1.85);
+        }
+      }
+      // office talkers (cowboy in AMJ, fabrication "T'es viré !", lab, canteen)
       spots.talkers.forEach((who, ti) => {
         const near = dist(who, p.x, p.z) < who.r;
         if (near) who.turn?.(p.x, p.z);

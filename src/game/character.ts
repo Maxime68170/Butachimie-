@@ -134,6 +134,10 @@ export type PersonStyle = {
   pose?: 'idle' | 'cheer' | 'sit' | 'pipette' | 'tube' | 'write';
   glasses?: boolean;
   simple?: boolean;
+  /** Longer hair; used for women on the site. */
+  female?: boolean;
+  /** Hat, bandana, vest and a visible empty holster. */
+  cowboy?: boolean;
 };
 
 export function createCharacter(style: PersonStyle = {}): Character {
@@ -211,6 +215,29 @@ export function createCharacter(style: PersonStyle = {}): Character {
         add(head, new RoundedBoxGeometry(0.048, 0.005, 0.006, 1, 0.002), mats.black, x, 0.012, 0.098);
       }
       add(head, new RoundedBoxGeometry(0.016, 0.005, 0.006, 1, 0.002), mats.black, 0, 0.028, 0.1);
+    }
+    if (style.female) {
+      add(head, new SphereGeometry(0.125, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.72), hair, 0, 0.04, -0.025);
+      add(head, new CapsuleGeometry(0.055, 0.18, 3, 8), hair, 0.08, -0.1, -0.02);
+      add(head, new CapsuleGeometry(0.055, 0.18, 3, 8), hair, -0.08, -0.1, -0.02);
+      add(head, new SphereGeometry(0.058, 10, 8), hair, 0, 0.03, -0.13);
+      add(head, new CapsuleGeometry(0.042, 0.24, 3, 8), hair, 0, -0.08, -0.14, 0.85);
+    }
+    if (style.cowboy) {
+      const hat = new MeshStandardMaterial({ color: 0x3d2a14, roughness: 0.72 });
+      add(head, new CylinderGeometry(0.24, 0.25, 0.018, 22), hat, 0, 0.13, -0.01);
+      add(head, new CylinderGeometry(0.09, 0.105, 0.1, 16), hat, 0, 0.185, -0.01);
+      add(head, new SphereGeometry(0.09, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), hat, 0, 0.23, -0.01);
+      const bandana = new MeshStandardMaterial({ color: 0x8b1e1e, roughness: 0.6 });
+      add(neck, new TorusGeometry(0.075, 0.018, 8, 16), bandana, 0, -0.02, 0.01, Math.PI / 2);
+      add(neck, new CapsuleGeometry(0.018, 0.09, 3, 6), bandana, 0.02, -0.06, 0.09, 0.85);
+      add(neck, new CapsuleGeometry(0.016, 0.08, 3, 6), bandana, -0.01, -0.07, 0.09, 0.95);
+      const leather = style.vest ?? new MeshStandardMaterial({ color: 0x4a3020, roughness: 0.75 });
+      add(chest, new RoundedBoxGeometry(0.32, 0.38, 0.08, 2, 0.02), leather, 0, 0.0, 0.1);
+      add(chest, new RoundedBoxGeometry(0.32, 0.38, 0.06, 2, 0.02), leather, 0, 0.0, -0.1);
+      const holster = new MeshStandardMaterial({ color: 0x2a1a10, roughness: 0.7 });
+      add(hips, new RoundedBoxGeometry(0.08, 0.16, 0.06, 2, 0.015), holster, -0.2, -0.04, 0.05);
+      add(hips, new TorusGeometry(0.03, 0.008, 6, 10), holster, -0.2, 0.05, 0.05, Math.PI / 2);
     }
   } else {
   const jacket = new CapsuleGeometry(0.15, 0.28, 6, 16);

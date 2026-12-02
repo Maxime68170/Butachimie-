@@ -48,7 +48,7 @@ export type World = {
     coffee: { x: number; z: number };
     sleeper: { x: number; z: number };
     operators: Array<{ x: number; z: number }>;
-    bosses: Array<{ x: number; z: number; turn: (px: number, pz: number) => void }>;
+    bosses: Array<{ x: number; z: number; turn: (px: number, pz: number) => void; voices: import('./audio').VoiceId[] }>;
   };
   update: (dt: number, night: number) => void;
   simulate: (dt: number, px: number, pz: number) => void;

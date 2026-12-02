@@ -18,7 +18,7 @@ export type Player = {
   grounded: boolean;
   speed: number;
   running: boolean;
-  step: (dt: number, input: FrameInput, col: Collision, camYaw: number) => void;
+  step: (dt: number, input: FrameInput, col: Collision, camYaw: number, indoor?: boolean) => void;
   place: (x: number, y: number, z: number, yaw?: number) => void;
 };
 
@@ -34,11 +34,11 @@ export function createPlayer(x0: number, z0: number, yaw0: number, col: Collisio
     grounded: true,
     speed: 0,
     running: false,
-    step(dt, input, world, camYaw) {
+    step(dt, input, world, camYaw, indoor = false) {
       const slices = Math.max(1, Math.ceil(dt / 0.016));
       const h = dt / slices;
       let jump = input.jump;
-      for (let i = 0; i < slices; i++) integrate(h, input, world, camYaw, jump && i === 0);
+      for (let i = 0; i < slices; i++) integrate(h, input, world, camYaw, jump && i === 0, indoor);
       jump = false;
       player.speed = Math.hypot(player.vx, player.vz);
     },
@@ -57,7 +57,7 @@ export function createPlayer(x0: number, z0: number, yaw0: number, col: Collisio
   let coyote = 0;
   let jumpBuffer = 0;
 
-  function integrate(dt: number, input: FrameInput, world: Collision, camYaw: number, jump: boolean): void {
+  function integrate(dt: number, input: FrameInput, world: Collision, camYaw: number, jump: boolean, indoor = false): void {
     const fx = -Math.sin(camYaw);
     const fz = -Math.cos(camYaw);
     const rx = Math.cos(camYaw);
@@ -69,7 +69,8 @@ export function createPlayer(x0: number, z0: number, yaw0: number, col: Collisio
     const inv = raw > 0.001 ? 1 / raw : 0;
     const nx = wishX * inv;
     const nz = wishZ * inv;
-    const running = input.run && mag > 0.2;
+    // Indoors Jeff can only walk, even if sprint is held (keyboard, stick or pad).
+    const running = !indoor && input.run && mag > 0.2;
     player.running = running;
     const target = (running ? RUN : WALK) * mag;
     // Short accel when starting, so walking is less binary. Braking is instant:

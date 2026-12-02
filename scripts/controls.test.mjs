@@ -165,3 +165,57 @@ test('pendant qu\'on oriente la vue en marchant, la caméra ne recentre pas', { 
     await browser.close();
   }
 });
+
+test('à l\'intérieur on ne peut que marcher, à l\'extérieur on peut courir', { timeout: 180000 }, async () => {
+  const browser = await puppeteer.launch({
+    executablePath: chrome, headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl',
+      '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=640,400'],
+  });
+  try {
+    const page = await browser.newPage();
+    await boot(page);
+
+    const sampleSpeed = async (x, z, yaw) => {
+      await page.evaluate((x, z, yaw) => {
+        window.__nordchim.clearStick();
+        window.__nordchim.place(x, 0, z, yaw);
+      }, x, z, yaw);
+      await wait(200);
+      await page.evaluate(() => window.__nordchim.setStick(0, 1, true));
+      const t0 = await page.evaluate(() => window.__nordchim.playTime);
+      let last = { speed: 0, running: false, indoor: false, elapsed: 0, x: 0, z: 0 };
+      for (let i = 0; i < 80; i++) {
+        await wait(40);
+        last = await page.evaluate((t0) => ({
+          speed: window.__nordchim.speed,
+          running: window.__nordchim.running,
+          indoor: window.__nordchim.indoor,
+          elapsed: window.__nordchim.playTime - t0,
+          x: window.__nordchim.x,
+          z: window.__nordchim.z,
+        }), t0);
+        // Reach target speed without running into distant obstacles.
+        if (last.elapsed >= 0.7) break;
+      }
+      await page.evaluate(() => window.__nordchim.clearStick());
+      return last;
+    };
+
+    // LEC east-west corridor, sprint held
+    const inside = await sampleSpeed(-46.5, 15.85, Math.PI / 2);
+    console.log('sprint intérieur', JSON.stringify(inside));
+    assert.ok(inside.indoor, "Jeff n'est pas détecté à l'intérieur du LEC");
+    assert.ok(inside.running === false, `animation de course à l'intérieur (running=${inside.running})`);
+    assert.ok(inside.speed > 4.5 && inside.speed < 7.4, `vitesse intérieure ${inside.speed.toFixed(2)} (attendu ~6.2 marche)`);
+
+    // Yard, same sprint input
+    const outside = await sampleSpeed(0, 47, 0);
+    console.log('sprint extérieur', JSON.stringify(outside));
+    assert.ok(!outside.indoor, 'Jeff est encore marqué indoor dehors');
+    assert.ok(outside.running === true, `pas d'animation de course à l'extérieur (running=${outside.running})`);
+    assert.ok(outside.speed > 10.5, `vitesse extérieure ${outside.speed.toFixed(2)} (attendu ~12.4 course)`);
+  } finally {
+    await browser.close();
+  }
+});

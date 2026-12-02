@@ -16,7 +16,8 @@ export type VoiceId =
   | 'c1' | 'c2'
   | 'e1' | 'e2' | 'e3' | 'e4' | 'e5'
   | 't1' | 't2' | 't3'
-  | 'f1' | 'f2' | 'f3';
+  | 'f1' | 'f2' | 'f3'
+  | 'h1' | 'q1' | 'y1';
 
 /** Text of every clip: bubble text and speechSynthesis fallback. */
 export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; speech?: Array<{ text: string; lang: 'fr-FR' | 'de-DE' }> }> = {
@@ -61,6 +62,9 @@ export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; sp
   f1: { text: 'Ils ont encore augmenté le prix du paquet !', lang: 'fr-FR' },
   f2: { text: 'Dix minutes de pause, c\'est la loi.', lang: 'fr-FR' },
   f3: { text: 'Tu veux une clope ? Je déconne, elles sont à quatorze euros.', lang: 'fr-FR' },
+  h1: { text: "Christophe, c'est l'heure de la tension !", lang: 'fr-FR' },
+  q1: { text: 'Bonjooouuur, je suis la reine de la queue !', lang: 'fr-FR' },
+  y1: { text: 'YIIIHAAAAA !', lang: 'fr-FR' },
 };
 
 /** The side buttons, in order. */
@@ -83,6 +87,8 @@ export type AudioBus = {
   sfx: (kind: Sfx, at?: At) => void;
   step: (surface: Surface, running: boolean) => void;
   setFires: (spots: At[]) => void;
+  /** Looping spatial snore at this point, or null to silence it. */
+  setSnore: (at: At | null) => void;
   /** 0 = silent, 1 = urgent. */
   setAlarm: (level: number) => void;
   /** Engine of car i. `at` undefined = the car we sit in. speed01 in 0..1. */
@@ -112,6 +118,12 @@ export function createAudio(): AudioBus {
   }
   const L = { x: 0, z: 0, fx: 0, fz: 1, inside: false };
   let fires: At[] = [];
+  let snoreAt: At | null = null;
+  let snoreBuf: AudioBuffer | null = null;
+  let snoreGain: GainNode | null = null;
+  let snorePan: StereoPannerNode | null = null;
+  let snoreSrc: AudioBufferSourceNode | null = null;
+  const SNORE_HEARD = 40;
   let alarmLevel = 0;
   const engines: Array<{ osc: OscillatorNode; gain: GainNode } | null> = [];
   let alarmPhase = 0;
@@ -335,6 +347,43 @@ export function createAudio(): AudioBus {
     osc.stop(t + dur + 0.05);
   }
 
+  function startSnore(audio: AudioContext): void {
+    if (!snoreBuf || snoreSrc || !master) return;
+    snoreGain = audio.createGain();
+    snoreGain.gain.value = 0;
+    const src = audio.createBufferSource();
+    src.buffer = snoreBuf;
+    src.loop = true;
+    src.connect(snoreGain);
+    if (typeof audio.createStereoPanner === 'function') {
+      snorePan = audio.createStereoPanner();
+      snoreGain.connect(snorePan);
+      snorePan.connect(master);
+    } else {
+      snorePan = null;
+      snoreGain.connect(master);
+    }
+    src.start();
+    snoreSrc = src;
+  }
+
+  function updateSnore(now: number): void {
+    if (!snoreGain) return;
+    if (mute || !snoreAt) {
+      snoreGain.gain.setTargetAtTime(0, now, 0.12);
+      return;
+    }
+    const dx = snoreAt.x - L.x;
+    const dz = snoreAt.z - L.z;
+    const d = Math.hypot(dx, dz);
+    const gain = d >= SNORE_HEARD ? 0 : Math.pow(Math.max(0, 1 - d / SNORE_HEARD), 1.15) * 1.05;
+    snoreGain.gain.setTargetAtTime(gain, now, 0.12);
+    if (snorePan) {
+      const pan = Math.max(-1, Math.min(1, ((dx * -L.fz + dz * L.fx) / Math.max(d, 1)) * 0.85));
+      snorePan.pan.setTargetAtTime(pan, now, 0.12);
+    }
+  }
+
   function loadClips(audio: AudioContext): void {
     if (loading) return;
     loading = true;
@@ -352,6 +401,19 @@ export function createAudio(): AudioBus {
           /* the speechSynthesis fallback covers this clip */
         });
     }
+    fetch('/audio/ronfle.mp3')
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((buf) => new Promise<AudioBuffer>((resolve, reject) => {
+        const p = audio.decodeAudioData(buf, resolve, reject);
+        if (p && typeof p.then === 'function') p.then(resolve, reject);
+      }))
+      .then((decoded) => {
+        snoreBuf = decoded;
+        startSnore(audio);
+      })
+      .catch(() => {
+        /* synthesized sleeper snore still covers a quieter backup */
+      });
   }
 
   function speak(id: VoiceId, gain: number): void {
@@ -467,6 +529,14 @@ export function createAudio(): AudioBus {
     setFires(spots) {
       fires = spots;
     },
+    setSnore(at) {
+      snoreAt = at;
+      const audio = context();
+      if (audio) {
+        loadClips(audio);
+        startSnore(audio);
+      }
+    },
     setAlarm(level) {
       alarmLevel = level;
     },
@@ -489,6 +559,7 @@ export function createAudio(): AudioBus {
         indoor.frequency.setTargetAtTime(L.inside ? 520 : 18000, now, 0.2);
         ambient.gain.setTargetAtTime(L.inside ? 0.5 : 0.9, now, 0.3);
       }
+      updateSnore(now);
       if (mute) return;
       let nearest = Infinity;
       for (const s of fires) nearest = Math.min(nearest, Math.hypot(s.x - L.x, s.z - L.z));

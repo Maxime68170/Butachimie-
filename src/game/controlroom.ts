@@ -20,6 +20,8 @@ import {
 } from 'three';
 import { Batcher } from './batcher';
 import { createCharacter, type Character } from './character';
+import { createPhotoSleeper, type PhotoSleeper } from './ronfleur';
+import type { VoiceId } from './audio';
 import type { Collision } from './collision';
 import { detectTier } from './graphics';
 import { zones } from './layout';
@@ -543,8 +545,8 @@ export type ControlRoom = {
     coffee: { x: number; z: number };
     sleeper: { x: number; z: number };
     operators: Array<{ x: number; z: number }>;
-    /** The two office occupants (AMJ, RESPONSABLE FABRICATION) who shout "T'es viré !". */
-    bosses: Array<{ x: number; z: number; turn: (px: number, pz: number) => void }>;
+    /** Office occupants: cowboy in AMJ, fabrication still shouts "T'es viré !". */
+    bosses: Array<{ x: number; z: number; turn: (px: number, pz: number) => void; voices: VoiceId[] }>;
   };
 };
 
@@ -1055,20 +1057,33 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   const spots: ControlRoom['spots'] = { coffee, sleeper: { x: 0, z: 0 }, operators: [], bosses: [] };
   // seats: 0-2 north / 3-5 south of the west table, 6-8 / 9-11 of the east table
   const picks = [0, 2, 4, 7, 9, 11];
-  const sitters: Array<{ x: number; z: number; yaw: number; chief?: boolean; boss?: boolean }> = picks.map((i) => seats[i]);
+  const sitters: Array<{ x: number; z: number; yaw: number; chief?: boolean; boss?: boolean; cowboy?: boolean; voices?: VoiceId[] }> = picks.map((i) => seats[i]);
   sitters.push({ x: X((OFF_X[0] + OFF_X[1]) / 2), z: Z(2.75 - 0.95), yaw: 0, chief: true });
-  // AMJ (office 3) and RESPONSABLE FABRICATION (office 4): seated behind their desks, facing the door
-  for (const oi of [2, 3]) sitters.push({ x: X((OFF_X[oi] + OFF_X[oi + 1]) / 2), z: Z(2.75 - 0.95), yaw: 0, chief: true, boss: true });
+  // AMJ (office 3): cowboy. RESPONSABLE FABRICATION (office 4): still "T'es viré !".
+  const tan = new MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.72 });
+  const cowboyBoots = new MeshStandardMaterial({ color: 0x3a2414, roughness: 0.65 });
+  for (const oi of [2, 3]) {
+    sitters.push({
+      x: X((OFF_X[oi] + OFF_X[oi + 1]) / 2),
+      z: Z(2.75 - 0.95),
+      yaw: 0,
+      chief: true,
+      boss: true,
+      cowboy: oi === 2,
+      voices: (oi === 2 ? (['y1'] as VoiceId[]) : (['v1'] as VoiceId[])),
+    });
+  }
   sitters.forEach((seat, i) => {
     const person = createCharacter({
       simple: true,
       gear: false,
       pose: 'sit',
-      scale: 0.96 + (i % 3) * 0.03,
+      cowboy: !!seat.cowboy,
+      scale: seat.cowboy ? 1.0 : 0.96 + (i % 3) * 0.03,
       skin: skins[i % 3],
-      cloth: seat.chief ? chiefCloth : uniform,
-      hair: new MeshStandardMaterial({ color: i % 2 ? 0x2a211c : 0x6b4a2b, roughness: 0.8 }),
-      shoes: new MeshStandardMaterial({ color: 0x241c18, roughness: 0.7 }),
+      cloth: seat.cowboy ? tan : seat.chief ? chiefCloth : uniform,
+      hair: new MeshStandardMaterial({ color: seat.cowboy ? 0x2a211c : i % 2 ? 0x2a211c : 0x6b4a2b, roughness: 0.8 }),
+      shoes: seat.cowboy ? cowboyBoots : new MeshStandardMaterial({ color: 0x241c18, roughness: 0.7 }),
     });
     const fx = Math.sin(seat.yaw);
     const fz = Math.cos(seat.yaw);
@@ -1086,6 +1101,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
       spots.bosses.push({
         x: bx,
         z: bz,
+        voices: seat.voices ?? ['v1'],
         turn: (px, pz) => {
           const to = Math.atan2(px - bx, pz - bz);
           person.setYaw(Math.max(-1.1, Math.min(1.1, to)));
@@ -1104,6 +1120,10 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
       sleeper = person;
     }
   });
+
+  // cardboard photo of Christophe asleep on the free south-centre chair of the east table (seat 10)
+  const photo: PhotoSleeper = createPhotoSleeper(seats[10]);
+  object.add(photo.object);
 
   // ----- two Christmas trees in the south corners of the hall (clear of doors, tables and operators)
   const trees = ([[2.6, D - 2.7], [W - 2.6, D - 2.7]] as const).map(([lx, lz]) => {
@@ -1154,6 +1174,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
         screens.tick(time);
       }
       for (const tree of trees) tree.update(time);
+      photo.update(dt);
       for (const person of people) {
         if (person === sleeper) continue;
         person.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });

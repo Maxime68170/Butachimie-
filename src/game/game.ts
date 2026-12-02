@@ -30,6 +30,7 @@ import type { Net } from './net';
 import { createPlayer } from './player';
 import { createRemotes } from './remotes';
 import { insideControl, SDC_DOORS } from './controlroom';
+import { RONFLEUR_AT } from './ronfleur';
 import { createVisits, visitAt, VISITS, type Visits } from './visits';
 import { bounds, FENCE, pads, roads, spawn as mapSpawn, zones } from './layout';
 import { buildWorld } from './plant';
@@ -107,6 +108,8 @@ export type DebugAPI = {
   muted: boolean;
   /** Jeff is inside the LEC walls. */
   inside: boolean;
+  /** Jeff is inside the LEC or a visit building (no sprint). */
+  indoor: boolean;
   use: () => void;
   visits: () => Record<string, unknown>;
   visitPrompt: () => string | null;
@@ -236,7 +239,7 @@ export class Game {
       sfx: (kind, at) => this.audio.sfx(kind, at),
     });
     const talkers: LifeSpots['talkers'] = [
-      ...this.world.life.bosses.map((b) => ({ x: b.x, z: b.z, voices: ['v1' as const], r: 4.6, h: 1.55, turn: b.turn })),
+      ...this.world.life.bosses.map((b) => ({ x: b.x, z: b.z, voices: b.voices, r: 4.6, h: 1.55, turn: b.turn })),
       ...this.visits.npcs,
     ];
     this.life = createLife({ ...this.world.life, talkers }, {
@@ -249,6 +252,7 @@ export class Game {
     });
     this.scene.add(this.life.object);
     this.audio.setFires(this.world.life.fires);
+    this.audio.setSnore(RONFLEUR_AT);
     this.scene.add(this.vehicles.object);
     this.world.collision.setVehicles(this.vehicles.boxes(-1));
     this.scene.add(this.visits.object);
@@ -355,6 +359,7 @@ export class Game {
         lookCode: 0,
         muted: false,
         inside: false,
+        indoor: false,
         use: () => this.useAction(),
         visits: () => this.visits.state(),
         visitPrompt: () => this.visits.nearest(this.player.x, this.player.z)?.label ?? null,
@@ -495,6 +500,7 @@ export class Game {
         lookCode: { get: () => this.lookCode },
         muted: { get: () => this.audio.muted() },
         inside: { get: () => insideControl(this.player.x, this.player.z) },
+        indoor: { get: () => insideControl(this.player.x, this.player.z, 0.2) || visitAt(this.player.x, this.player.z, 0.2) !== null },
         carState: { get: () => ({ local: this.localCar, seat: this.mySeat }) },
       });
       window.__nordchim = api;
@@ -1045,7 +1051,10 @@ export class Game {
           this.camPitch = damp(this.camPitch, this.pitchTarget, 8, dt);
         }
         this.world.simulate(dt, this.player.x, this.player.z);
-        if (this.localCar < 0) this.player.step(dt, input, this.world.collision, this.camYaw);
+        if (this.localCar < 0) {
+          const indoor = insideControl(this.player.x, this.player.z, 0.2) || visitAt(this.player.x, this.player.z, 0.2) !== null;
+          this.player.step(dt, input, this.world.collision, this.camYaw, indoor);
+        }
         if (!this.free && this.localCar < 0) this.operate(input);
       } else {
         this.world.simulate(dt, 0, 30);
