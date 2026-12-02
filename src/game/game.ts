@@ -17,7 +17,7 @@ import {
 } from 'three';
 import { createCharacter } from './character';
 import { createBubbles, type Bubbles } from './bubbles';
-import { createLife, type Life } from './life';
+import { createLife, type Life, type LifeSpots } from './life';
 import { enhance, packLook, unpackLook, type EmoteName, type Extras } from './persona';
 import { createTalkUi, type TalkUi } from './talkui';
 import { CAR_COUNT, createVehicles, type Vehicles } from './vehicles';
@@ -219,7 +219,16 @@ export class Game {
       this.net.sendLook(this.lookCode);
     });
     this.net.sendLook(this.lookCode);
-    this.life = createLife(this.world.life, {
+    this.vehicles = createVehicles();
+    this.visits = createVisits(this.world.collision, {
+      toast: (text) => this.hud.toast(text),
+      sfx: (kind, at) => this.audio.sfx(kind, at),
+    });
+    const talkers: LifeSpots['talkers'] = [
+      ...this.world.life.bosses.map((b) => ({ x: b.x, z: b.z, voices: ['v1' as const], r: 4.6, h: 1.55, turn: b.turn })),
+      ...this.visits.npcs,
+    ];
+    this.life = createLife({ ...this.world.life, talkers }, {
       audio: this.audio,
       bubble: (key, text, where, ms) => this.bubbles.show(key, text, where, ms, 'npc'),
       shake: (seconds) => {
@@ -228,13 +237,8 @@ export class Game {
     });
     this.scene.add(this.life.object);
     this.audio.setFires(this.world.life.fires);
-    this.vehicles = createVehicles();
     this.scene.add(this.vehicles.object);
     this.world.collision.setVehicles(this.vehicles.boxes(-1));
-    this.visits = createVisits(this.world.collision, {
-      toast: (text) => this.hud.toast(text),
-      sfx: (kind, at) => this.audio.sfx(kind, at),
-    });
     this.scene.add(this.visits.object);
     this.hud.onUse(() => this.useAction());
     this.hud.onHorn(() => this.honk());
@@ -434,7 +438,7 @@ export class Game {
             return { id: d.id, d: Math.round(best * 100) / 100 };
           });
           const spots: Record<string, boolean> = {};
-          for (const v of VISITS) spots[`porte-${v.id}`] = ok((v.minX + v.maxX) / 2, v.minZ - 1.2);
+          for (const v of VISITS) spots[`porte-${v.id}`] = ok(v.door?.x ?? v.maxX + 1.2, v.door?.z ?? (v.minZ + v.maxZ) / 2);
           for (const [k, d] of Object.entries(SDC_DOORS) as Array<[string, { x: number; z: number }]>) spots[`lec-${k}`] = ok(d.x, d.z);
           return { cells, valves, spots };
         },

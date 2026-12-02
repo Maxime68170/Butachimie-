@@ -51,8 +51,8 @@ export function terrainMesh(): Mesh {
   const colors = new Float32Array(pos.count * 3);
   const color = new Color();
   const concrete = new Color(0x8e949c);
-  const asphalt = new Color(0x74777c);
-  const worn = new Color(0xa0a09c);
+  const asphalt = new Color(0xc8ccd2);
+  const worn = new Color(0xaeb0b4);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);

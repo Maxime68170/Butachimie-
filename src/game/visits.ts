@@ -22,38 +22,88 @@ import {
   SRGBColorSpace,
   Texture,
 } from 'three';
-import type { At, Sfx } from './audio';
+import type { At, Sfx, VoiceId } from './audio';
+import { createCharacter } from './character';
+import { createXmasTree } from './xmas';
 import { Batcher } from './batcher';
 import type { Collision } from './collision';
 import { detectTier } from './graphics';
 
 export type VisitId = 'labo' | 'vestiaires' | 'cantine';
-export type VisitRoom = { id: VisitId; title: string; cx: number; minX: number; maxX: number; minZ: number; maxZ: number };
+export type VisitRoom = {
+  id: VisitId;
+  title: string;
+  cx: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** Walkable spot just outside the entrance (world). Only set on the placed rooms of VISITS. */
+  door?: { x: number; z: number };
+};
 
 const W = 15;
 const D = 12;
-const Z0 = 76;
-const H = 3.5;
+const H = 4.4;
 const T = 0.3;
 const F = 0.1;
 const DOOR_W = 3.0;
-const DOOR_H = 2.7;
+const DOOR_H = 3.0;
 
-function room(id: VisitId, title: string, cx: number, z0 = Z0): VisitRoom {
+function room(id: VisitId, title: string, cx: number, z0: number): VisitRoom {
   return { id, title, cx, minX: cx - W / 2, maxX: cx + W / 2, minZ: z0, maxZ: z0 + D };
 }
 
 /**
  * Plan d'implantation : LABO en haut à gauche (sa partie visitable au nord,
  * la réserve d'échantillons accolée au sud la rend haute et étroite), la
- * CAFÉTÉRIA juste dessous, les VESTIAIRES plus bas. Portes au nord, sur
- * l'allée ouest.
+ * CAFÉTÉRIA juste dessous, les VESTIAIRES plus bas. Les trois bâtiments sont
+ * dessinés porte au nord puis tournés d'un quart de tour à droite : l'entrée
+ * est côté est, vers l'allée et la Fosse 6000.
  */
-export const VISITS: VisitRoom[] = [
-  room('labo', 'LABO', -73.6, -62),
-  room('vestiaires', 'VESTIAIRES', -73.6, 4),
-  room('cantine', 'CAFÉTÉRIA', -73.6, -22),
+const DESIGN: VisitRoom[] = [
+  room('labo', 'LABO', 0, 0),
+  room('vestiaires', 'VESTIAIRES', 0, 0),
+  room('cantine', 'CAFÉTÉRIA', 0, 0),
 ];
+/** World centre of every building once rotated. */
+const WORLD_CX = -75.1;
+const WORLD_CZ: Record<VisitId, number> = { labo: -57.6, cantine: -16, vestiaires: 10 };
+
+/** Design frame (door to the north) to world frame: a quarter turn clockwise seen from above. */
+export type Tr = {
+  p: (x: number, z: number) => [number, number];
+  inv: (x: number, z: number) => [number, number];
+  box: (minX: number, maxX: number, minZ: number, maxZ: number) => [number, number, number, number];
+  /** Group position so that group.rotation.y = -PI/2 maps design coordinates to world. */
+  at: [number, number];
+};
+
+function makeTr(d: VisitRoom, wcx: number, wcz: number): Tr {
+  const cz = d.minZ + D / 2;
+  const tx = wcx + cz;
+  const tz = wcz - d.cx;
+  return {
+    p: (x, z) => [tx - z, tz + x],
+    inv: (X, Z) => [Z - tz, tx - X],
+    box: (minX, maxX, minZ, maxZ) => [tx - maxZ, tx - minZ, tz + minX, tz + maxX],
+    at: [tx, tz],
+  };
+}
+
+export const VISITS: VisitRoom[] = DESIGN.map((d) => {
+  const wcz = WORLD_CZ[d.id];
+  return {
+    id: d.id,
+    title: d.title,
+    cx: WORLD_CX,
+    minX: WORLD_CX - D / 2,
+    maxX: WORLD_CX + D / 2,
+    minZ: wcz - W / 2,
+    maxZ: wcz + W / 2,
+    door: { x: WORLD_CX + D / 2 + 1.2, z: wcz },
+  };
+});
 
 /** Room (interior) the point lies in, or null. */
 export function visitAt(x: number, z: number, pad = 0): VisitRoom | null {
@@ -70,8 +120,12 @@ export type VisitsCtx = {
   sfx: (kind: Sfx, at?: At) => void;
 };
 
+/** A person in one of the buildings: reacts with a short line when the player comes close. */
+export type VisitNpc = { x: number; z: number; voices: VoiceId[]; r: number; h: number; turn: (px: number, pz: number) => void };
+
 export type Visits = {
   object: Group;
+  npcs: VisitNpc[];
   /** Called every frame with the player position (doors, lights, animations). */
   update: (dt: number, px: number, pz: number) => void;
   /** Nearest thing the player can use, if any. */
@@ -330,17 +384,70 @@ const COLORS = [0x3ecf8e, 0x49c2ff, 0xf0c14a, 0xe25b4a, 0xc9a0ff, 0xf08ac2];
 
 type Anim = (dt: number, time: number) => void;
 
-export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
+export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
   const object = new Group();
-  const b = new Batcher();
+  let b = new Batcher();
+  /** Group of the building being built (design frame, rotated into the world). */
+  let host: Group = object;
+  let cur: Tr = makeTr(DESIGN[0], WORLD_CX, WORLD_CZ[DESIGN[0].id]);
+  /** Collision in the world, fed with design coordinates of the current building. */
+  const col = {
+    addBox(minX: number, maxX: number, y0: number, y1: number, minZ: number, maxZ: number): void {
+      const [a, c, d, e] = cur.box(minX, maxX, minZ, maxZ);
+      worldCol.addBox(a, c, y0, y1, d, e);
+    },
+    addCyl(x: number, z: number, r: number, y0: number, y1: number): void {
+      const [wx, wz] = cur.p(x, z);
+      worldCol.addCyl(wx, wz, r, y0, y1);
+    },
+    addFloor(minX: number, maxX: number, minZ: number, maxZ: number, h: number): void {
+      const [a, c, d, e] = cur.box(minX, maxX, minZ, maxZ);
+      worldCol.addFloor(a, c, d, e, h);
+    },
+  };
+  const sfxFor = (tr: Tr) => (kind: Sfx, at?: At): void => ctx.sfx(kind, at ? { ...at, x: tr.p(at.x, at.z)[0], z: tr.p(at.x, at.z)[1] } : at);
   const anims: Anim[] = [];
-  const interacts: Array<{ it: Interact; r: number }> = [];
+  const interacts: Array<{ it: Interact; r: number; tr: Tr }> = [];
   const lights: Array<{ light: PointLight; base: number; room: VisitRoom }> = [];
-  const doors: Array<{ room: VisitRoom; left: Object3D; right: Object3D; open: number }> = [];
+  const doors: Array<{ room: VisitRoom; tr: Tr; left: Object3D; right: Object3D; open: number }> = [];
   const tier = detectTier();
   let time = 0;
   let lockerHook: ((px: number, pz: number) => Interact | null) | null = null;
   const flags: Record<string, unknown> = {};
+  const npcs: VisitNpc[] = [];
+  const skins = [0xf0c7a0, 0xc68642, 0x8d5524].map((c) => std(c, 0.6, 0));
+  /** Standing person (design coordinates), solid like a pillar, turning to the player when close. */
+  const person = (
+    x: number, z: number, yaw: number,
+    o: { cloth: MeshStandardMaterial; hair: number; skin: number; pose: 'idle' | 'pipette' | 'tube' | 'write'; glasses?: boolean; vest?: MeshStandardMaterial; voices: VoiceId[]; h?: number },
+  ): void => {
+    const tr = cur;
+    const ch = createCharacter({
+      simple: true, gear: false, pose: o.pose, cloth: o.cloth, skin: skins[o.skin % 3], hair: std(o.hair, 0.8, 0),
+      shoes: std(0x241c18, 0.7, 0), glasses: o.glasses, vest: o.vest, scale: 0.98,
+    });
+    ch.root.position.set(x, F + 0.02, z);
+    ch.setYaw(yaw);
+    ch.root.traverse((c) => { if ((c as Mesh).isMesh) (c as Mesh).castShadow = false; });
+    host.add(ch.root);
+    anims.push((dt) => ch.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false }));
+    col.addCyl(x, z, 0.27, F, F + 1.8);
+    const [wx, wz] = tr.p(x, z);
+    npcs.push({
+      x: wx, z: wz, voices: o.voices, r: 3.4, h: o.h ?? 1.75,
+      turn: (px, pz) => {
+        const [lx, lz] = tr.inv(px, pz);
+        ch.setYaw(Math.atan2(lx - x, lz - z));
+      },
+    });
+  };
+  const tree = (x: number, z: number): void => {
+    const t = createXmasTree(2.9);
+    t.object.position.set(x, F, z);
+    host.add(t.object);
+    col.addCyl(x, z, 0.38, F, F + 2.0);
+    anims.push((_dt, time) => t.update(time));
+  };
 
   const block = (x: number, z: number, w: number, d: number, h: number, y0 = F): void => {
     col.addBox(x - w / 2, x + w / 2, y0, y0 + h, z - d / 2, z + d / 2);
@@ -367,7 +474,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
     return mesh;
   };
   const addInteract = (it: Interact, r = 1.25): void => {
-    interacts.push({ it, r });
+    interacts.push({ it, r, tr: cur });
   };
 
 
@@ -398,13 +505,13 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
     wall(x0, x0 + T, z0 + T, z1 - T);
     wall(x1 - T, x1, z0 + T, z1 - T);
     // coloured band outside
-    b.box(M.navy, r.cx, 3.3, z0 - 0.02, W, 0.32, 0.05, 'none');
-    b.box(M.yellow, r.cx, 3.1, z0 - 0.02, W, 0.07, 0.05, 'none');
+    b.box(M.navy, r.cx, H - 0.2, z0 - 0.02, W, 0.32, 0.05, 'none');
+    b.box(M.yellow, r.cx, H - 0.4, z0 - 0.02, W, 0.07, 0.05, 'none');
     // interior lining: tiled wainscot below, paint above
     const wains = WAINSCOT[r.id];
     const lining = (cx: number, cz: number, w: number, d: number): void => {
       b.box(wains, cx, 0.65, cz, w, 1.1, d, 'receive');
-      b.box(M.wall, cx, 2.35, cz, w, 2.3, d, 'receive');
+      b.box(M.wall, cx, (1.2 + H) / 2, cz, w, H - 1.2, d, 'receive');
       b.box(M.yellow, cx, 1.22, cz, w, 0.04, d + 0.01, 'none');
     };
     const iz0 = z0 + T + 0.015;
@@ -430,8 +537,8 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
     b.box(M.alu, doorL - 0.05, DOOR_H / 2, z0 + 0.05, 0.1, DOOR_H, 0.2, 'none');
     b.box(M.alu, doorR + 0.05, DOOR_H / 2, z0 + 0.05, 0.1, DOOR_H, 0.2, 'none');
     b.box(M.alu, r.cx, DOOR_H + 0.05, z0 + 0.05, DOOR_W + 0.2, 0.1, 0.2, 'none');
-    b.box(M.navy, r.cx, 3.05, z0 - 1.1, DOOR_W + 2.2, 0.14, 2.2, 'both');
-    b.box(M.yellow, r.cx, 3.05, z0 - 2.2, DOOR_W + 2.2, 0.16, 0.05, 'none');
+    b.box(M.navy, r.cx, DOOR_H + 0.4, z0 - 1.1, DOOR_W + 2.2, 0.14, 2.2, 'both');
+    b.box(M.yellow, r.cx, DOOR_H + 0.4, z0 - 2.2, DOOR_W + 2.2, 0.16, 0.05, 'none');
     for (const sx of [-1, 1]) {
       const px = r.cx + sx * (DOOR_W / 2 + 0.95);
       b.cyl(M.alu, px, 1.5, z0 - 2.05, 0.07, 3, 8, 'none');
@@ -452,19 +559,19 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
     // sign on the roof, readable from the car park, and a smaller one over the door
     const subs: Record<VisitId, string> = { labo: 'Laboratoire d’analyses', vestiaires: 'Vestiaires & douches', cantine: 'Restauration du personnel' };
     const big = new Mesh(new PlaneGeometry(6.4, 1.6), new MeshBasicMaterial({ map: signTex(r.title, subs[r.id], '#001489', '#ffffff') }));
-    big.position.set(r.cx, H + 1.45, z0 - 0.33);
+    big.position.set(r.cx, H + 1.45, z0 - 0.37);
     big.rotation.y = Math.PI;
-    object.add(big);
+    host.add(big);
     b.box(M.navy, r.cx, H + 1.45, z0 - 0.28, 6.6, 1.8, 0.1, 'none');
     for (const sx of [-1, 1]) b.box(M.alu, r.cx + sx * 2.9, H + 0.6, z0 - 0.3, 0.12, 1.2, 0.12, 'none');
     const small = new Mesh(new PlaneGeometry(2.2, 0.55), new MeshBasicMaterial({ map: signTex(r.title, '', '#001489', '#ffffff') }));
-    small.position.set(r.cx, 2.7, z0 - 2.24);
+    small.position.set(r.cx, DOOR_H - 0.0, z0 - 2.24);
     small.rotation.y = Math.PI;
-    object.add(small);
+    host.add(small);
     // inside sign hanging from the ceiling near the door
     const inside = new Mesh(new PlaneGeometry(2.4, 0.6), new MeshBasicMaterial({ map: signTex(r.title, '', '#001489', '#ffffff'), side: DoubleSide }));
     inside.position.set(r.cx + 3.6, H - 0.55, z0 + 1.2);
-    object.add(inside);
+    host.add(inside);
     for (const sx of [-1, 1]) b.box(M.alu, r.cx + 3.6 + sx * 1.1, H - 0.28, z0 + 1.2, 0.02, 0.5, 0.02, 'none');
     // sliding glass doors
     const leafGeo = new BoxGeometry(DOOR_W / 2 + 0.04, DOOR_H - 0.12, 0.05);
@@ -483,10 +590,10 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
       handle.position.set(-sx * (DOOR_W / 4 - 0.12), 0, 0.06);
       g.add(handle);
       g.position.set(r.cx + sx * (DOOR_W / 4), DOOR_H / 2 + 0.02, z0 - 0.06);
-      object.add(g);
+      host.add(g);
       return g;
     };
-    doors.push({ room: r, left: makeLeaf(-1), right: makeLeaf(1), open: 0 });
+    doors.push({ room: r, tr: cur, left: makeLeaf(-1), right: makeLeaf(1), open: 0 });
   }
 
   // ------------------------------------------------------------- shared props
@@ -520,9 +627,15 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
 
   // ------------------------------------------------------------- LABO
   function labo(r: VisitRoom): void {
+    const sfx = sfxFor(cur);
     const X = (lx: number) => r.cx + lx;
     const Z = (lz: number) => r.minZ + lz;
     const TOP = F + 0.9;
+    tree(X(-6.15), Z(1.05));
+    const coat = std(0xf6f7f5, 0.75, 0, 0.12);
+    person(X(-4.6), Z(2.55), 0, { cloth: coat, hair: 0x3b2a1e, skin: 0, pose: 'pipette', glasses: true, voices: ['w1', 'w2'] });
+    person(X(3.2), Z(2.55), 0, { cloth: coat, hair: 0x7a5a2e, skin: 1, pose: 'tube', glasses: true, voices: ['w2', 'w1'] });
+    person(X(5.85), Z(9.4), Math.PI / 2, { cloth: coat, hair: 0x20201e, skin: 2, pose: 'write', glasses: true, voices: ['w1'] });
     // two rows of two islands
     const stationAt: Record<string, { x: number; z: number }> = {};
     for (const sx of [-1, 1]) {
@@ -591,7 +704,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
         x: x, z: z + 1.0,
         run() {
           target = target === 1 ? 0 : 1;
-          ctx.sfx('water', { x, z });
+          sfx('water', { x, z });
           ctx.toast(target === 1 ? 'Titrage : virage au rose ! Équivalence atteinte.' : 'Flacon vidé et rincé.');
         },
       }, 1.5);
@@ -603,7 +716,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
       cube(M.white, x, TOP, z + 0.12, 0.22, 0.05, 0.22);
       const led = new Mesh(new BoxGeometry(0.02, 0.01, 0.01), new MeshBasicMaterial({ color: 0x552222 }));
       led.position.set(x + 0.08, TOP + 0.051, z + 0.24);
-      object.add(led);
+      host.add(led);
       const cup = new Group();
       cup.position.set(x, TOP + 0.05, z + 0.12);
       const glass = new Mesh(new CylinderGeometry(0.075, 0.075, 0.16, 14), M.glass);
@@ -630,7 +743,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
         x, z: z + 1.0,
         run() {
           on = !on;
-          ctx.sfx('clunk', { x, z });
+          sfx('clunk', { x, z });
           ctx.toast(on ? 'Agitateur en marche : le barreau aimanté tourne.' : 'Agitateur arrêté.');
         },
       }, 1.5);
@@ -692,7 +805,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
         run() {
           if (run > 0) return;
           run = 4;
-          ctx.sfx('whirr', { x, z: cz });
+          sfx('whirr', { x, z: cz });
           ctx.toast('Centrifugation : 4 000 tr/min pendant 4 secondes.');
         },
       }, 1.4);
@@ -725,7 +838,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
       let k = 0;
       const fan = new Mesh(new BoxGeometry(0.02, 0.02, 0.02), M.green);
       fan.position.set(x - 0.7, F + 2.4, z - 0.5);
-      object.add(fan);
+      host.add(fan);
       anims.push((dt) => {
         k += ((open ? 1 : 0) - k) * Math.min(1, dt * 4);
         sash.position.y = closedY - 0.5 + k * 0.55;
@@ -737,7 +850,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
         x, z: z - 1.35,
         run() {
           open = !open;
-          ctx.sfx('clunk', { x, z });
+          sfx('clunk', { x, z });
           ctx.toast(open ? 'Hotte : vitre relevée, l’aspiration est réduite.' : 'Hotte : vitre abaissée, aspiration pleine.');
         },
       }, 1.4);
@@ -761,6 +874,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
 
   // ------------------------------------------------------------- VESTIAIRES
   function vestiaires(r: VisitRoom): void {
+    const sfx = sfxFor(cur);
     const X = (lx: number) => r.cx + lx;
     const Z = (lz: number) => r.minZ + lz;
     type Locker = { x: number; z: number; face: number; n: number; open: number; target: number };
@@ -830,7 +944,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
     };
     lockers.forEach(place);
     doorMesh.instanceMatrix.needsUpdate = true;
-    object.add(doorMesh);
+    host.add(doorMesh);
     anims.push((dt) => {
       let dirty = false;
       for (const l of lockers) {
@@ -863,7 +977,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
     addInteract({
       id: 'miroir', label: 'Se regarder dans le miroir', x: X(2.35), z: Z(10.3),
       run() {
-        ctx.sfx('pop', { x: X(2.35), z: Z(11.3) });
+        sfx('pop', { x: X(2.35), z: Z(11.3) });
         ctx.toast('Dans le miroir : un homme en bleu de travail, casque blanc, l’air sûr de lui.');
       },
     }, 1.8);
@@ -913,7 +1027,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
         tick -= dt;
         if (tick <= 0) {
           tick = 0.9;
-          ctx.sfx('water', { x: px, z });
+          sfx('water', { x: px, z });
         }
       });
       const idx = i;
@@ -924,13 +1038,15 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
         run() {
           on = !on;
           water.visible = on;
-          ctx.sfx(on ? 'water' : 'clunk', { x: px, z });
+          sfx(on ? 'water' : 'clunk', { x: px, z });
           ctx.toast(on ? `Douche ${idx + 1} : l’eau coule.` : `Douche ${idx + 1} coupée.`);
         },
       }, 1.0);
     }
     // special interactable: locker doors
-    lockerHook = (px, pz) => {
+    const tr = cur;
+    lockerHook = (wx, wz) => {
+      const [px, pz] = tr.inv(wx, wz);
       let best: Locker | null = null;
       let bd = 1.25;
       for (const l of lockers) {
@@ -949,7 +1065,7 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
         x: l.x, z: l.z,
         run() {
           l.target = l.target ? 0 : 1;
-          ctx.sfx('clunk', { x: l.x, z: l.z });
+          sfx('clunk', { x: l.x, z: l.z });
           if (l.target && l.n % 7 === 0) ctx.toast(`Casier n° ${l.n} : un casque, une paire de bottes et un vieux sandwich.`);
         },
       };
@@ -958,8 +1074,14 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
 
   // ------------------------------------------------------------- CANTINE
   function cantine(r: VisitRoom): void {
+    const sfx = sfxFor(cur);
     const X = (lx: number) => r.cx + lx;
     const Z = (lz: number) => r.minZ + lz;
+    tree(X(6.2), Z(1.1));
+    // the canteen lady behind the self-service counter
+    person(X(-6.95), Z(4.4), Math.PI / 2, {
+      cloth: std(0xe9e6df, 0.8, 0, 0.1), hair: 0xf2f2f2, skin: 0, pose: 'idle', vest: std(0xf8f8f6, 0.8, 0, 0.1), voices: ['k1', 'k2'],
+    });
     // tables and chairs
     const cols = [-3.9, -2.0, 2.0, 3.9];
     const rows = [3.2, 5.9, 8.6];
@@ -995,12 +1117,12 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
     }
     // self-service counter on the west wall
     {
-      const x = X(-6.5);
+      const x = X(-6.15);
       cube(M.steel, x, F, Z(5.9), 0.85, 0.9, 6.4);
       cube(M.epoxy, x, F + 0.9, Z(5.9), 0.9, 0.05, 6.5);
       block(x, Z(5.9), 0.9, 6.5, 0.95);
-      cube(M.steel, X(-5.9), F + 0.82, Z(5.9), 0.25, 0.03, 6.3); // tray rail
-      cube(M.alu, X(-5.95), F, Z(5.9), 0.04, 0.82, 6.3);
+      cube(M.steel, X(-5.55), F + 0.82, Z(5.9), 0.25, 0.03, 6.3); // tray rail
+      cube(M.alu, X(-5.6), F, Z(5.9), 0.04, 0.82, 6.3);
       const foods = [0xffd15a, 0x6f8f3a, 0x8a4b2a, 0xe0452f, 0xf0e6c8, 0xc98a3d];
       for (let i = 0; i < 6; i++) {
         const z = Z(3.0 + i * 1.0);
@@ -1008,14 +1130,14 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
         cube(liquidMat(foods[i]), x, F + 1.0, z, 0.62, 0.04, 0.78);
       }
       // sneeze guard
-      cube(M.glass, X(-6.2), F + 1.15, Z(5.9), 0.02, 0.4, 6.2);
-      for (const z of [3.0, 8.8]) cube(M.steel, X(-6.2), F + 0.95, Z(z), 0.03, 0.4, 0.03);
+      cube(M.glass, X(-5.85), F + 1.15, Z(5.9), 0.02, 0.4, 6.2);
+      for (const z of [3.0, 8.8]) cube(M.steel, X(-5.85), F + 0.95, Z(z), 0.03, 0.4, 0.03);
       // trays stack
-      for (let i = 0; i < 6; i++) cube(M.navy, X(-5.95), F + 0.85 + i * 0.022, Z(2.4), 0.4, 0.02, 0.32);
+      for (let i = 0; i < 6; i++) cube(M.navy, X(-5.6), F + 0.85 + i * 0.022, Z(2.4), 0.4, 0.02, 0.32);
       addInteract({
-        id: 'plateau', label: 'Prendre un plateau', x: X(-5.2), z: Z(2.4),
+        id: 'plateau', label: 'Prendre un plateau', x: X(-4.85), z: Z(2.4),
         run() {
-          ctx.sfx('clunk', { x: X(-5.95), z: Z(2.4) });
+          sfx('clunk', { x: X(-5.6), z: Z(2.4) });
           ctx.toast('Plateau : choucroute de Chalampé, tarte aux pommes, pain. Bon appétit !');
         },
       }, 1.4);
@@ -1061,8 +1183,8 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
             ctx.toast('Servez-vous, c’est déjà tombé !');
             return;
           }
-          ctx.sfx('clunk', { x, z });
-          window.setTimeout(() => ctx.sfx('pop', { x, z }), 380);
+          sfx('clunk', { x, z });
+          window.setTimeout(() => sfx('pop', { x, z }), 380);
           product.visible = true;
           drop = 1;
           shown = 7;
@@ -1089,7 +1211,14 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
     cube(M.black, X(0.07), 2.78, r.maxZ - T - 0.07, 0.14, 0.02, 0.01);
   }
 
-  for (const r of VISITS) {
+  DESIGN.forEach((r, i) => {
+    cur = makeTr(r, WORLD_CX, WORLD_CZ[r.id]);
+    const group = new Group();
+    group.rotation.y = -Math.PI / 2;
+    group.position.set(cur.at[0], 0, cur.at[1]);
+    object.add(group);
+    host = group;
+    b = new Batcher();
     shell(r);
     if (r.id === 'labo') labo(r);
     else if (r.id === 'vestiaires') vestiaires(r);
@@ -1097,21 +1226,24 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
     if (tier !== 'bas') {
       const light = new PointLight(new Color(0xfff2dc), 0, 22, 1.6);
       light.position.set(r.cx, H - 0.7, r.minZ + D / 2);
-      object.add(light);
-      lights.push({ light, base: tier === 'ultra' ? 16 : 11, room: r });
+      host.add(light);
+      lights.push({ light, base: tier === 'ultra' ? 16 : 11, room: VISITS[i] });
     }
-  }
-  b.build(object);
+    b.build(group);
+  });
+  host = object;
 
   // ------------------------------------------------------------- frame
   const range = 8;
   return {
     object,
+    npcs,
     update(dt, px, pz) {
       time += dt;
       // doors slide open when somebody is near
       for (const d of doors) {
-        const near = Math.hypot(px - d.room.cx, pz - (d.room.minZ - 0.8)) < 3.6 && (pz < d.room.minZ + 2.5);
+        const [lx, lz] = d.tr.inv(px, pz);
+        const near = Math.hypot(lx - d.room.cx, lz - (d.room.minZ - 0.8)) < 3.6 && lz < d.room.minZ + 2.5;
         d.open += ((near ? 1 : 0) - d.open) * Math.min(1, dt * 5);
         const slide = d.open * (DOOR_W / 2 - 0.06);
         d.left.position.x = d.room.cx - DOOR_W / 4 - slide;
@@ -1123,15 +1255,16 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
         const presence = Math.max(0, Math.min(1, 1 - Math.hypot(dx, dz) / 16));
         l.light.intensity = l.base * presence;
       }
-      const near = VISITS.some((r) => px > r.minX - range && px < r.maxX + range && pz > r.minZ - range - 6 && pz < r.maxZ + range);
+      const near = VISITS.some((r) => px > r.minX - range && px < r.maxX + range && pz > r.minZ - range - 6 && pz < r.maxZ + range && px < r.maxX + range + 6);
       if (!near) return;
       for (const a of anims) a(dt, time);
     },
     nearest(px, pz) {
       let best: Interact | null = null;
       let bd = Infinity;
-      for (const { it, r } of interacts) {
-        const d = Math.hypot(it.x - px, it.z - pz);
+      for (const { it, r, tr } of interacts) {
+        const [lx, lz] = tr.inv(px, pz);
+        const d = Math.hypot(it.x - lx, it.z - lz);
         if (d < r && d < bd) {
           bd = d;
           best = it;
@@ -1147,7 +1280,10 @@ export function createVisits(col: Collision, ctx: VisitsCtx): Visits {
         const v = flags[k];
         out[k] = typeof v === 'function' ? (v as () => unknown)() : v;
       }
-      out.interacts = interacts.map(({ it }) => ({ id: it.id, label: it.label, x: it.x, z: it.z }));
+      out.interacts = interacts.map(({ it, tr }) => {
+        const [wx, wz] = tr.p(it.x, it.z);
+        return { id: it.id, label: it.label, x: wx, z: wz };
+      });
       out.doors = doors.map((d) => d.open);
       return out;
     },

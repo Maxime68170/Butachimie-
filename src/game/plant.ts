@@ -12,7 +12,7 @@ import {
 import { Batcher } from './batcher';
 import { createCheckpoints, type CheckDef, type CheckpointSystem } from './checkpoints';
 import { createCollision, type Collision } from './collision';
-import { createControlRoom } from './controlroom';
+import { createControlRoom, SDC_DOORS } from './controlroom';
 import { createEntrance, FIRE_SPOTS, GATE } from './entrance';
 import { Kit } from './equipment';
 import { fenceRun } from './fence';
@@ -25,7 +25,6 @@ import {
   FENCE,
   pads,
   roads,
-  signs,
   spawn,
   valves,
   zones,
@@ -127,7 +126,9 @@ export function buildWorld(): World {
   const kit = new Kit();
   signGroup.add(buildUnits(batch, kit, col));
 
-  for (const label of signs) placeSign(signGroup, label);
+  // building signs, fixed on the facades: LEC (south wall, above the airlock door) and the Fosse pump house
+  facadeSign(signGroup, 'LEC', 'Salle de contrôle', SDC_DOORS.s.x, 3.75, zones.sdc.maxZ, 0, 6);
+  fossePumpHouse(batch, col, signGroup);
   for (const pt of lampPoints()) lamp(batch, pt.x, pt.z);
 
   batch.build(group);
@@ -409,15 +410,37 @@ function blockedByValve(x: number, z: number, reach: number): boolean {
   return false;
 }
 
-function placeSign(parent: Group, label: { title: string; sub: string; x: number; z: number; yaw: number; w: number; h: number; y: number }): void {
-  const mesh = new Mesh(new PlaneGeometry(label.w, label.h), labelMaterial(label.title, label.sub));
-  mesh.position.set(label.x, label.y, label.z);
-  mesh.rotation.y = label.yaw;
+/** Sign fixed flat on a facade (plane just off the wall, with a thin frame behind it). */
+function facadeSign(parent: Group, title: string, sub: string, x: number, y: number, z: number, yaw: number, w: number): void {
+  const h = w / 3.05;
+  const mesh = new Mesh(new PlaneGeometry(w, h), labelMaterial(title, sub));
+  mesh.position.set(x + Math.sin(yaw) * 0.09, y, z + Math.cos(yaw) * 0.09);
+  mesh.rotation.y = yaw;
   parent.add(mesh);
-  const poleH = Math.max(0.4, label.y - label.h / 2);
-  const pole = new Mesh(new BoxGeometry(0.18, poleH, 0.18), new MeshStandardMaterial({ color: 0x5c656e, roughness: 0.5, metalness: 0.35 }));
-  pole.position.set(label.x, poleH / 2, label.z);
-  parent.add(pole);
+  const frame = new Mesh(new BoxGeometry(w + 0.16, h + 0.16, 0.06), new MeshStandardMaterial({ color: 0x5c656e, roughness: 0.5, metalness: 0.35 }));
+  frame.position.set(x + Math.sin(yaw) * 0.02, y, z + Math.cos(yaw) * 0.02);
+  frame.rotation.y = yaw;
+  parent.add(frame);
+}
+
+/** Small pump house south of the Fosse 6000: carries the Fosse sign on its two long faces. */
+function fossePumpHouse(batch: Batcher, col: Collision, parent: Group): void {
+  const x0 = -7;
+  const x1 = 7;
+  const z0 = -13.8;
+  const z1 = -9.6;
+  const h = 4.4;
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
+  batch.box(mats.concrete, cx, 0.1, cz, x1 - x0 + 0.6, 0.2, z1 - z0 + 0.6, 'receive');
+  batch.box(mats.whitePaint, cx, h / 2, cz, x1 - x0, h, z1 - z0, 'both');
+  batch.box(mats.steelDark, cx, h + 0.1, cz, x1 - x0 + 0.4, 0.2, z1 - z0 + 0.4, 'cast');
+  batch.box(mats.navy, cx, 0.55, cz, x1 - x0 + 0.04, 1.0, z1 - z0 + 0.04, 'none');
+  batch.box(mats.steelDark, cx + 4.2, 1.15, z1 + 0.03, 1.2, 2.1, 0.06, 'none');
+  batch.box(mats.steelDark, cx - 4.2, 1.15, z1 + 0.03, 1.2, 2.1, 0.06, 'none');
+  col.addBox(x0, x1, 0, h + 0.2, z0, z1);
+  facadeSign(parent, 'Fosse 6000', 'Rétention', cx, 3.1, z1, 0, 7.4);
+  facadeSign(parent, 'Fosse 6000', 'Rétention', cx, 3.1, z0, Math.PI, 7.4);
 }
 
 function labelMaterial(title: string, sub: string): MeshBasicMaterial {

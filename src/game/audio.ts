@@ -12,6 +12,7 @@ export type VoiceId =
   | 'b1' | 'b2'
   | 'o1' | 'o2' | 'o3'
   | 'v1'
+  | 'w1' | 'w2' | 'k1' | 'k2'
   | 'c1' | 'c2'
   | 'e1' | 'e2' | 'e3' | 'e4' | 'e5';
 
@@ -39,6 +40,10 @@ export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; sp
   o2: { text: 'Ça chauffe côté synthèse, dépêche-toi !', lang: 'fr-FR' },
   o3: { text: 'Cinq minutes, pas une de plus !', lang: 'fr-FR' },
   v1: { text: 'T\'es viré !', lang: 'fr-FR' },
+  w1: { text: 'Ne touchez pas aux échantillons !', lang: 'fr-FR' },
+  w2: { text: 'Vous avez mis vos lunettes ?', lang: 'fr-FR' },
+  k1: { text: 'Alors mon grand, qu\'est-ce que je te sers ?', lang: 'fr-FR' },
+  k2: { text: 'Aujourd\'hui, c\'est choucroute !', lang: 'fr-FR' },
   c1: { text: 'Un petit café ? Ça va réveiller tout le monde !', lang: 'fr-FR' },
   c2: { text: 'Bonjour ! Je suis la machine à café. Je ne fais pas que du bruit.', lang: 'fr-FR' },
   e1: { text: 'Bonjour tout le monde !', lang: 'fr-FR' },

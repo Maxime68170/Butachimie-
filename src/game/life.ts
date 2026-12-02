@@ -32,8 +32,8 @@ export type LifeSpots = {
   coffee: Pt;
   sleeper: Pt;
   operators: Pt[];
-  /** AMQ and RESPONSABLE FABRICATION, seated in their offices. */
-  bosses: Array<Pt & { turn: (px: number, pz: number) => void }>;
+  /** People who answer with a short line when approached: LEC bosses, lab technicians, canteen lady. */
+  talkers: Array<Pt & { voices: VoiceId[]; r: number; h: number; turn?: (px: number, pz: number) => void }>;
 };
 
 export type LifeCtx = {
@@ -65,6 +65,7 @@ function say(ctx: LifeCtx, key: string, id: VoiceId, at: Pt, h: number, text?: s
 
 export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
   const object = new Group();
+  const talkN: number[] = [];
   const cool: Record<string, number> = {};
   const ready = (name: string, now: number, gap: number): boolean => {
     if ((cool[name] ?? 0) > now) return false;
@@ -309,11 +310,12 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
         }
       }
       // the two bosses in their offices: "T'es viré !" when someone walks in
-      spots.bosses.forEach((boss, bi) => {
-        const near = dist(boss, p.x, p.z) < 4.6;
-        if (near) boss.turn(p.x, p.z);
-        if (near && !p.briefing && ready('boss' + bi, clock, 9)) {
-          window.setTimeout(() => say(ctx, 'boss' + bi, 'v1', boss, 1.55), 350);
+      spots.talkers.forEach((who, ti) => {
+        const near = dist(who, p.x, p.z) < who.r;
+        if (near) who.turn?.(p.x, p.z);
+        if (near && !p.briefing && ready('talk' + ti, clock, 9)) {
+          const id = who.voices[(talkN[ti] = (talkN[ti] ?? 0) + 1) % who.voices.length];
+          window.setTimeout(() => say(ctx, 'talk' + ti, id, who, who.h), 350);
         }
       });
       // cat

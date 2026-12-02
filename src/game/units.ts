@@ -147,7 +147,7 @@ function curb(ctx: Ctx, P: Plan, x0: number, x1: number, y0: number, y1: number)
 }
 
 /** Closed technical room (not enterable): walls, roof, door, label. */
-function room(ctx: Ctx, P: Plan, x0: number, x1: number, y0: number, y1: number, h: number, title: string, doorSide: 'n' | 's' | 'e' | 'w'): void {
+function room(ctx: Ctx, P: Plan, x0: number, x1: number, y0: number, y1: number, h: number, title: string, doorSide: 'n' | 's' | 'e' | 'w', unit?: { title: string; sub: string }): void {
   const a = P.x(x0);
   const b = P.x(x1);
   const c = P.z(y0);
@@ -165,8 +165,17 @@ function room(ctx: Ctx, P: Plan, x0: number, x1: number, y0: number, y1: number,
   if (doorSide === 'e') door(b + 0.02, cz, false);
   if (doorSide === 'w') door(a - 0.02, cz, false);
   const w = Math.min(3.4, (b - a) * 0.9);
-  if (doorSide === 's' || doorSide === 'n') tag(ctx, title, '', cx, h - 0.9, doorSide === 's' ? d + 0.04 : c - 0.04, doorSide === 's' ? 0 : Math.PI, w);
+  if (unit) {
+    // the unit sign replaces the small room tag (below)
+  } else if (doorSide === 's' || doorSide === 'n') tag(ctx, title, '', cx, h - 0.9, doorSide === 's' ? d + 0.04 : c - 0.04, doorSide === 's' ? 0 : Math.PI, w);
   else tag(ctx, title, '', doorSide === 'e' ? b + 0.04 : a - 0.04, h - 0.9, cz, doorSide === 'e' ? Math.PI / 2 : -Math.PI / 2, Math.min(3.4, (d - c) * 0.9));
+  if (unit) {
+    // the unit's own sign, fixed high on both long faces of this building (readable from the lane and from the street)
+    const sw = Math.min(7.2, (b - a) * 0.94);
+    const sy = Math.min(h - 0.95, 5.2);
+    tag(ctx, unit.title, unit.sub, cx, sy, d + 0.07, 0, sw);
+    tag(ctx, unit.title, unit.sub, cx, sy, c - 0.07, Math.PI, sw);
+  }
 }
 
 /** Octagonal concrete foundation (the octagons of the plans). */
@@ -282,7 +291,7 @@ function distillation(ctx: Ctx): void {
     tag(ctx, 'EAU', '', x, 2.0, P.z(250) - 0.03, Math.PI, 1.6);
   }
   // north edge: electrical room of the unit (top band of the plan)
-  room(ctx, P, 300, 470, 2, 30, 4.4, 'LOCAL ÉLECTRIQUE 55 A', 's');
+  room(ctx, P, 300, 470, 2, 30, 4.4, 'LOCAL ÉLECTRIQUE 55 A', 's', { title: 'DISTILLATION 55 A', sub: 'Colonnes' });
   // curbed bays of the bottom row and hatched access lanes
   curb(ctx, P, 324, 414, 348, 424);
   curb(ctx, P, 597, 727, 316, 424);
@@ -326,7 +335,7 @@ function synthese(ctx: Ctx): void {
   ctx.batch.box(mats.whitePaint, x1 + 0.1, (H1 + H2) / 2 + 0.2, (zr0 + zr1) / 2, 0.12, H2 - H1, zr1 - zr0, 'cast');
   // grating floor at 7 m over the north bay
   ctx.batch.box(mats.steel, (x0 + x1) / 2, H1 + 0.12, (P.z(ys[0]) + P.z(ys[1])) / 2, x1 - x0, 0.08, P.z(ys[1]) - P.z(ys[0]), 'cast');
-  room(ctx, P, 435, 570, 235, 300, 3.6, 'LOCAL ENVIRONNEMENT', 's');
+  room(ctx, P, 435, 570, 235, 300, 3.6, 'LOCAL ENVIRONNEMENT', 's', { title: 'SYNTHÈSE 55 B', sub: 'Réacteurs, flashs, colonne' });
   // upper-left annex: lower steel shed with its own roof and local S5157
   {
     const ax = [60, 160, 250, 345];
@@ -426,7 +435,7 @@ function mixte1(ctx: Ctx): void {
   }
   ctx.batch.box(mats.whitePaint, (P.x(25) + P.x(335)) / 2, 9.2, (P.z(25) + P.z(160)) / 2, P.x(335) - P.x(25) + 0.5, 0.25, P.z(160) - P.z(25) + 0.5, 'cast');
   room(ctx, P, 290, 335, 40, 110, 3.4, 'M5161', 'w');
-  room(ctx, P, 337, 405, 2, 165, 8, 'LOCAL 53 A', 's');
+  room(ctx, P, 337, 405, 2, 165, 8, 'LOCAL 53 A', 's', { title: 'MIXTE 1 · 53 A', sub: 'Réacteurs' });
   // pipe rack on the two axes, pumps under it
   const posts = [20, 75, 135, 205, 265, 330];
   rack(ctx, P, 182, posts, 4.8, 6.6);
@@ -523,7 +532,7 @@ function mixte2(ctx: Ctx): void {
   }
   tag(ctx, '53ST01', '', P.x(415), 2.4, P.z(300) + 0.02, 0, 1.6);
   tag(ctx, '53ST02', '', P.x(890), 2.4, P.z(172) - 0.02, Math.PI, 1.6);
-  tag(ctx, 'MIXTE 2', '53 ST · mélangeurs-décanteurs', P.x(280), 5.6, P.z(60), Math.PI, 3.8);
+  room(ctx, P, 120, 330, 2, 56, 4.4, 'LOCAL 53 ST', 'n', { title: 'MIXTE 2 · 53 ST', sub: 'Mélangeurs-décanteurs' });
 }
 
 export function buildUnits(batch: Batcher, kit: Kit, col: Collision): Group {

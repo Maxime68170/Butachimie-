@@ -61,8 +61,8 @@ export const zones = {
   mixte1: rect('Mixte 1 · 53 A', 30, 57.5, 14, 36),
   mixte2: rect('Mixte 2 · 53 ST', 57.5, 100, 14, 36),
   mixte: rect('Unité mixte 53', 30, 100, 14, 36),
-  labo: rect('Labo', -81.1, -66.1, -62, -38),
-  cafeteria: rect('Cafétéria', -81.1, -66.1, -22, -10),
+  labo: rect('Labo', -81.1, -66.1, -65.1, -38),
+  cafeteria: rect('Cafétéria', -81.1, -69.1, -23.5, -8.5),
 };
 
 /** Dalles béton sous les unités et les abords. */
@@ -163,18 +163,8 @@ export const valves: ValveDef[] = [
   valve('v55b-f', 'Vanne 55 B', flashes55b[0].x, flashes55b[0].z + 3.0),
 ];
 
-function sign(title: string, sub: string, x: number, z: number, yaw: number, w: number, h: number, y: number): SignDef {
-  return { title, sub, x, z, yaw, w, h, y };
-}
-
-export const signs: SignDef[] = [
-  sign('LEC', 'Salle de contrôle', -33.5, 39.4, 0, 9, 2.4, 5.2),
-  sign('Fosse 6000', 'Rétention', 0, -15.2, 0, 13, 2.8, 3.4),
-  sign('Synthèse 55 B', 'Réacteurs, flashs, colonne', 63, -29.4, 0, 18, 3.4, 8),
-  sign('Distillation 55 A', 'Colonnes', 63, 5.6, 0, 16, 3.2, 8),
-  sign('Mixte 1', '53 A · Réacteurs', 43.7, 37.4, 0, 10, 2.6, 5.2),
-  sign('Mixte 2', '53 ST · Mélangeurs-décanteurs', 78.7, 37.4, 0, 14, 2.6, 5.2),
-];
+/** Building signs are fixed on the facades (plant.ts, units.ts, visits.ts, entrance.ts): no free-standing signs. */
+export const signs: SignDef[] = [];
 
 /** START : dehors, au sud de l'entrée, un peu à gauche. */
 export const spawn = {

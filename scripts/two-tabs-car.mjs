@@ -39,12 +39,12 @@ try {
   await wait(1500);
 
   // A boards car 0 as driver
-  await a.evaluate(() => { window.__nordchim.place(-42.7, 0, 47.5, Math.PI); });
+  await a.evaluate(() => { window.__nordchim.place(-54.9, 0, 7.9, Math.PI); });
   await wait(800);
   await a.evaluate(() => window.__nordchim.use());
   await b.waitForFunction(() => window.__nordchim.cars()[0].seats[0] !== null, { timeout: 8000 });
   // B stands beside the car and boards: nearest free seat
-  await b.evaluate(() => { window.__nordchim.place(-69.6, 0, 64.6, Math.PI); });
+  await b.evaluate(() => { window.__nordchim.place(-54.9, 0, 7.9, Math.PI); });
   await wait(800);
   await b.evaluate(() => window.__nordchim.use());
   await b.waitForFunction(() => window.__nordchim.carState.local === 0, { timeout: 8000 });
@@ -54,9 +54,10 @@ try {
   console.log('B passager, siège', seatB);
 
   // A drives; B must see the car move and ride with it
-  const startX = await b.evaluate(() => window.__nordchim.cars()[0].z);
+  const startPose = await b.evaluate(() => { const c = window.__nordchim.cars()[0]; return [c.x, c.z]; });
+  const startX = startPose[1];
   await a.evaluate(() => window.__nordchim.setStick(0, -1, false));
-  await a.waitForFunction((z0) => Math.abs(window.__nordchim.cars()[0].z - z0) > 4, { timeout: 90000 }, startX);
+  await a.waitForFunction((p0) => { const c = window.__nordchim.cars()[0]; return Math.hypot(c.x - p0[0], c.z - p0[1]) > 4; }, { timeout: 90000 }, startPose);
   const stateA = await a.evaluate(() => window.__nordchim.cars()[0]);
   await wait(500);
   const seenB = await b.evaluate(() => ({ car: window.__nordchim.cars()[0], me: [window.__nordchim.x, window.__nordchim.z] }));
@@ -64,10 +65,10 @@ try {
   await a.evaluate(() => window.__nordchim.clearStick());
   await b.screenshot({ path: `${out}/deux-onglets-passager.png` });
   await a.screenshot({ path: `${out}/deux-onglets-conducteur.png` });
-  const moved = Math.hypot(stateA.z - startX, 0);
+  const moved = Math.hypot(stateA.x - startPose[0], stateA.z - startPose[1]);
   console.log(JSON.stringify({ startZ: startX, driverZ: stateA.z, bSeesCarZ: seenB.car.z, bMe: seenB.me, peer: peerSeenByB }));
-  if (Math.abs(stateA.z - startX) < 0.5) fail('la voiture n’a pas bougé côté conducteur');
-  if (Math.abs(seenB.car.z - stateA.z) > 3) fail(`voiture désynchronisée : ${seenB.car.z} vs ${stateA.z}`);
+  if (moved < 0.5) fail('la voiture n’a pas bougé côté conducteur');
+  if (Math.hypot(seenB.car.x - stateA.x, seenB.car.z - stateA.z) > 3) fail(`voiture désynchronisée : ${seenB.car.z} vs ${stateA.z}`);
   if (Math.hypot(seenB.me[0] - seenB.car.x, seenB.me[1] - seenB.car.z) > 3) fail('le passager n’est pas dans la voiture');
 
   // driver steps out: seat freed, car stopped, B still in car as a passenger
@@ -80,7 +81,7 @@ try {
   await b.evaluate(() => window.__nordchim.use());
   await a.waitForFunction(() => window.__nordchim.cars()[0].seats.every((s) => s === null), { timeout: 8000 });
   // A re-enters, then A's tab closes: the seat must be freed server-side for B
-  await a.evaluate(() => { window.__nordchim.place(-42.7, 0, 47.5, Math.PI); });
+  await a.evaluate(() => { window.__nordchim.place(-54.9, 0, 7.9, Math.PI); });
   await wait(500);
   await a.evaluate(() => window.__nordchim.use());
   await b.waitForFunction(() => window.__nordchim.cars().some((c) => c.seats.some(Boolean)), { timeout: 8000 });

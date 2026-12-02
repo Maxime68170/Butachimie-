@@ -1,3 +1,4 @@
+import { createXmasTree } from './xmas';
 import {
   BoxGeometry,
   BufferGeometry,
@@ -27,7 +28,6 @@ import {
   chairGeometries,
   deskItemGeometries,
   monitorGeometry,
-  plantGeometries,
 } from './sdcfurniture';
 import { createScreens } from './sdcscreens';
 
@@ -50,8 +50,8 @@ const R = zones.sdc;
 const CX = (R.minX + R.maxX) / 2;
 const CZ = (R.minZ + R.maxZ) / 2;
 const T = 0.42;
-const H = 4.9;
-const CEIL = 4.15;
+const H = 6.1;
+const CEIL = 5.2;
 const FLOOR_Y = 0.2;
 const DOOR_H = 3.0;
 const HX = (R.maxX - R.minX) / 2 - T;
@@ -373,11 +373,11 @@ function buildWall(b: Builder, w: Wall, doorSign: CanvasTexture, exitMat: Materi
   // outside: plinth and navy band, interior: skirting and dado
   for (const seg of segs) {
     if (seg.open?.door) {
-      wallBox(b, w, seg.s0, seg.s1, 3.55, 4.35, -0.03, 0, mats.navy, 'none');
+      wallBox(b, w, seg.s0, seg.s1, 4.3, 5.1, -0.03, 0, mats.navy, 'none');
       continue;
     }
     wallBox(b, w, seg.s0, seg.s1, 0, 0.45, -0.05, 0.0, mats.concreteDark, 'receive');
-    wallBox(b, w, seg.s0, seg.s1, 3.55, 4.35, -0.03, 0, mats.navy, 'none');
+    wallBox(b, w, seg.s0, seg.s1, 4.3, 5.1, -0.03, 0, mats.navy, 'none');
     wallBox(b, w, seg.s0, seg.s1, FLOOR_Y, 0.34, T, T + 0.02, m.base, 'none');
   }
   wallBox(b, w, w.lo, w.hi, H - 0.12, H, T, T + 0.04, m.sill, 'none');
@@ -543,7 +543,7 @@ export type ControlRoom = {
     coffee: { x: number; z: number };
     sleeper: { x: number; z: number };
     operators: Array<{ x: number; z: number }>;
-    /** The two office occupants (AMQ, RESPONSABLE FABRICATION) who shout "T'es viré !". */
+    /** The two office occupants (AMJ, RESPONSABLE FABRICATION) who shout "T'es viré !". */
     bosses: Array<{ x: number; z: number; turn: (px: number, pz: number) => void }>;
   };
 };
@@ -710,14 +710,12 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   const chairGeo = chairGeometries();
   const items = deskItemGeometries();
   const monitor = monitorGeometry();
-  const plantG = plantGeometries();
   const chairList: Matrix4[] = [];
   const chairTint: Color[] = [];
   const itemList: Matrix4[] = [];
   const monitorList: Matrix4[] = [];
   const binderList: Matrix4[] = [];
   const binderTint: Color[] = [];
-  const plantList: Matrix4[] = [];
   const screens = createScreens();
   const screenGeo = new PlaneGeometry(1, 1);
   const screenLists: Matrix4[][] = screens.textures.map(() => []);
@@ -728,10 +726,6 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   };
   const binderColors = [new Color(0x1f4fbe), new Color(0x2c9a52), new Color(0xe36f14), new Color(0xd9d9d4)];
   const chairColors = [new Color(0x17191d), new Color(0x1b2a4e), new Color(0x20262e)];
-  const plant = (x: number, z: number) => {
-    plantList.push(mat4(x, FLOOR_Y, z, rnd() * 6));
-    col.addCyl(x, z, 0.32, 0, 1.4);
-  };
   const chair = (x: number, z: number, yaw: number, tint = chairColors[Math.floor(rnd() * 3)], solid = true) => {
     chairList.push(mat4(x, FLOOR_Y, z, yaw));
     chairTint.push(tint);
@@ -748,7 +742,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   const offices = [
     { title: 'CHEF DE QUART HCN', sub: 'Bureau 1', door: [8.75, 9.85], side: 'w' as const },
     { title: 'CHEF DE QUART ADN', sub: 'Bureau 2', door: [10.85, 11.95], side: null },
-    { title: 'AMQ', sub: 'Bureau 3', door: [W - 11.95, W - 10.85], side: null },
+    { title: 'AMJ', sub: 'Bureau 3', door: [W - 11.95, W - 10.85], side: null },
     { title: 'RESPONSABLE FABRICATION', sub: 'Bureau 4', door: [W - 9.85, W - 8.75], side: 'e' as const },
   ];
   // office front (corridor side): glazed, one door per office, leaves open inside
@@ -799,12 +793,11 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     const boardX = flip > 0 ? x1 - 0.05 : x0 + 0.05;
     batch.box(m.sill, X(boardX), 1.75, Z(3.2), 0.04, 1.1, 2.0, 'none');
     batch.box(m.frame, X(boardX), 1.75, Z(3.2), 0.05, 1.16, 2.06, 'none');
-    plant(X(flip > 0 ? x1 - 0.45 : x0 + 0.45), Z(OFF_Z - 0.6));
     // name plaques: above the door on the corridor side and beside it
     const plaque = new MeshBasicMaterial({ map: plaqueTexture([o.title, o.sub]) });
     const doorMid = (o.door[0] + o.door[1]) / 2;
     addPlane(plaque, 1.7, 0.42, X(doorMid), 2.85, Z(OFF_Z + 0.08), 0);
-    addPlane(new MeshBasicMaterial({ map: placard(o.title) }), 2.2, 0.28, X(cx), 3.6, Z(T + 0.02), 0);
+    addPlane(new MeshBasicMaterial({ map: placard(o.title) }), 2.2, 0.28, X(cx), 4.3, Z(T + 0.02), 0);
   });
 
   // lobbies: lockers against the end offices, fire exit in the north-east corner
@@ -937,7 +930,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
       col.addCyl(at(r).x - Math.cos(a) * chord * 0.3, at(r).z + Math.sin(a) * chord * 0.3, 0.45, 0, 2.8);
     }
     // round planters at both ends, as the small circles of the plan
-    for (const ea of [a0 - step * 0.45, a1 + step * 0.45]) plant(X(cx + Math.sin(ea) * (r - 0.1)), Z(cz + Math.cos(ea) * (r - 0.1)));
+    // (no planters: Maxime asked for the plants to go)
     return faces;
   };
   /** Yaw that looks at the screen bay of `faces` the closest to straight ahead (within 70 degrees of `ahead`). */
@@ -1003,9 +996,9 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     // hanging unit sign above the top arc
     if (!NO_ROOF) {
       const sign = new Mesh(new PlaneGeometry(4.4, 0.55), new MeshBasicMaterial({ map: placard(half.title), side: DoubleSide }));
-      sign.position.set(X(hx(8.94)), 3.55, Z(16.85 - 4.22 - 0.6));
+      sign.position.set(X(hx(8.94)), 4.3, Z(16.85 - 4.22 - 0.6));
       object.add(sign);
-      for (const dx of [-1.9, 1.9]) batch.cyl(m.metal, X(hx(8.94)) + dx, (CEIL + 3.8) / 2, Z(16.85 - 4.22 - 0.6), 0.012, CEIL - 3.8, 4, 'none');
+      for (const dx of [-1.9, 1.9]) batch.cyl(m.metal, X(hx(8.94)) + dx, (CEIL + 4.6) / 2, Z(16.85 - 4.22 - 0.6), 0.012, CEIL - 4.6, 4, 'none');
     }
   }
 
@@ -1048,8 +1041,6 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   object.add(binders);
   object.add(instanced(chairGeo.plastic, m.plastic, chairList, false));
   object.add(instanced(chairGeo.metal, m.metal, chairList, false));
-  object.add(instanced(plantG.pot, m.pot, plantList, false));
-  object.add(instanced(plantG.leaves, m.leaves, plantList, false));
   screens.textures.forEach((texture, i) => {
     const mat = new MeshBasicMaterial({ map: texture, color: new Color(1.18, 1.18, 1.18), side: DoubleSide });
     object.add(instanced(screenGeo, mat, screenLists[i], false));
@@ -1066,7 +1057,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   const picks = [0, 2, 4, 7, 9, 11];
   const sitters: Array<{ x: number; z: number; yaw: number; chief?: boolean; boss?: boolean }> = picks.map((i) => seats[i]);
   sitters.push({ x: X((OFF_X[0] + OFF_X[1]) / 2), z: Z(2.75 - 0.95), yaw: 0, chief: true });
-  // AMQ (office 3) and RESPONSABLE FABRICATION (office 4): seated behind their desks, facing the door
+  // AMJ (office 3) and RESPONSABLE FABRICATION (office 4): seated behind their desks, facing the door
   for (const oi of [2, 3]) sitters.push({ x: X((OFF_X[oi] + OFF_X[oi + 1]) / 2), z: Z(2.75 - 0.95), yaw: 0, chief: true, boss: true });
   sitters.forEach((seat, i) => {
     const person = createCharacter({
@@ -1114,6 +1105,15 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     }
   });
 
+  // ----- two Christmas trees in the south corners of the hall (clear of doors, tables and operators)
+  const trees = ([[2.6, D - 2.7], [W - 2.6, D - 2.7]] as const).map(([lx, lz]) => {
+    const tree = createXmasTree(3.5);
+    tree.object.position.set(X(lx), FLOOR_Y, Z(lz));
+    object.add(tree.object);
+    col.addCyl(X(lx), Z(lz), 0.4, 0, 2.2);
+    return tree;
+  });
+
   // ----- interior light, faded with distance so unlit fragments stay cheap
   const lights: Array<{ light: PointLight; base: number }> = [];
   const lightSpots: Array<[number, number, number]> =
@@ -1153,6 +1153,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
         acc = 0;
         screens.tick(time);
       }
+      for (const tree of trees) tree.update(time);
       for (const person of people) {
         if (person === sleeper) continue;
         person.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });

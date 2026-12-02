@@ -149,7 +149,7 @@ export function createEntrance(batch: Batcher, col: Collision): Entrance {
   // ----- guard post (inside, west of the gate, in the bottom-left corner of the sketch) with glass, desk, lit interior
   const hw = GUARD_W;
   const hd = GUARD_D;
-  const hh = 2.9;
+  const hh = 3.6;
   const hx = GUARD.x;
   const hz = GUARD.z;
   box(concrete, hx, 0.09, hz, hw + 0.4, 0.18, hd + 0.4, 'receive');
@@ -158,7 +158,7 @@ export function createEntrance(batch: Batcher, col: Collision): Entrance {
   box(mats.whitePaint, hx + hw / 2 - 0.05, 0.18 + 0.45, hz, 0.1, 0.9, hd, 'receive');
   box(mats.whitePaint, hx - hw / 2 + 0.05, 0.18 + 0.45, hz, 0.1, 0.9, hd, 'receive');
   for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    box(mats.navy, hx + cx * (hw / 2 - 0.06), 1.5, hz + cz * (hd / 2 - 0.06), 0.12, hh - 0.2, 0.12, 'none');
+    box(mats.navy, hx + cx * (hw / 2 - 0.06), (hh - 0.2) / 2 + 0.05, hz + cz * (hd / 2 - 0.06), 0.12, hh - 0.2, 0.12, 'none');
   }
   const band = (y: number, h2: number) => {
     box(steelFrame, hx, y, hz - hd / 2 + 0.05, hw, h2, 0.08, 'none');
@@ -168,10 +168,11 @@ export function createEntrance(batch: Batcher, col: Collision): Entrance {
   };
   band(1.12, 0.08);
   band(2.55, 0.1);
-  box(glass, hx, 1.85, hz - hd / 2 + 0.05, hw - 0.2, 1.4, 0.03, 'none');
-  box(glass, hx, 1.85, hz + hd / 2 - 0.05, hw - 0.2, 1.4, 0.03, 'none');
-  box(glass, hx + hw / 2 - 0.05, 1.85, hz, 0.03, 1.4, hd - 0.2, 'none');
-  box(glass, hx - hw / 2 + 0.05, 1.85, hz, 0.03, 1.4, hd - 0.2, 'none');
+  band(hh - 0.1, 0.1);
+  box(glass, hx, (1.15 + hh - 0.15) / 2, hz - hd / 2 + 0.05, hw - 0.2, hh - 1.3, 0.03, 'none');
+  box(glass, hx, (1.15 + hh - 0.15) / 2, hz + hd / 2 - 0.05, hw - 0.2, hh - 1.3, 0.03, 'none');
+  box(glass, hx + hw / 2 - 0.05, (1.15 + hh - 0.15) / 2, hz, 0.03, hh - 1.3, hd - 0.2, 'none');
+  box(glass, hx - hw / 2 + 0.05, (1.15 + hh - 0.15) / 2, hz, 0.03, hh - 1.3, hd - 0.2, 'none');
   box(mats.steelDark, hx, hh + 0.12, hz, hw + 0.9, 0.16, hd + 0.9, 'cast');
   box(warm, hx, hh - 0.04, hz, 1.4, 0.05, 0.4, 'none');
   box(warm, hx - hw / 2 - 0.3, hh + 0.02, hz + hd / 2 + 0.3, 0.3, 0.08, 0.12, 'none');
@@ -186,10 +187,10 @@ export function createEntrance(batch: Batcher, col: Collision): Entrance {
   col.addBox(hx - hw / 2 - 0.1, hx + hw / 2 + 0.1, 0, hh, hz - hd / 2 - 0.1, hz + hd / 2 + 0.1);
   // signs on the post
   const gardePlate = new Mesh(new PlaneGeometry(1.9, 0.5), plate(['POSTE DE GARDE'], '#001489', '#faca30', 512, 140));
-  gardePlate.position.set(hx + hw / 2 + 0.08, 3.2, hz);
+  gardePlate.position.set(hx + hw / 2 + 0.08, hh - 0.3, hz);
   gardePlate.rotation.y = Math.PI / 2;
   const gardePlate2 = gardePlate.clone();
-  gardePlate2.position.set(hx, 3.2, hz - hd / 2 - 0.46);
+  gardePlate2.position.set(hx, hh - 0.3, hz - hd / 2 - 0.06);
   gardePlate2.rotation.y = Math.PI;
     object.add(gardePlate, gardePlate2);
 
