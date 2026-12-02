@@ -51,8 +51,13 @@ function formatMission(seconds: number): string {
 }
 
 const ZERO_INPUT: FrameInput = {
-  moveX: 0, moveY: 0, mag: 0, run: false, jump: false, act: false, lookX: 0, lookY: 0, lookHeld: false,
+  moveX: 0, moveY: 0, mag: 0, run: false, jump: false, act: false, lookX: 0, lookY: 0, lookHeld: false, lookPad: false,
 };
+
+/** Pause after the last on-foot look input before the camera eases back behind Jeff. */
+const FOOT_RECENTER_HOLD = 0.22;
+/** Exponential damping rate (1/s) of that recentering. Cars keep their own rates. */
+const FOOT_RECENTER_LAMBDA = 8;
 
 export type DebugAPI = {
   ready: boolean;
@@ -376,6 +381,7 @@ export class Game {
           this.orbitYaw -= dx * sens;
           this.pitchTarget = Math.max(0.18, Math.min(1.15, this.pitchTarget + dy * sens));
           this.camYaw = this.orbitYaw;
+          this.lookHold = FOOT_RECENTER_HOLD;
         },
         setLook: (yaw: number) => {
           this.lookYaw = yaw;
@@ -475,6 +481,8 @@ export class Game {
         yaw: { get: () => this.player.yaw },
         cam: { get: () => this.camYaw },
         orbit: { get: () => this.orbitYaw },
+        lookHold: { get: () => this.lookHold },
+        playTime: { get: () => this.playTime },
         count: { get: () => this.collectedCount() },
         grounded: { get: () => this.player.grounded },
         room: { get: () => this.net.room() },
@@ -997,7 +1005,12 @@ export class Game {
       if (this.playing && !this.briefing && !this.missionOver) {
         const scale = this.sens / 32;
         const sens = (window.matchMedia('(pointer: coarse)').matches ? 0.0022 : 0.00115) * scale;
-        const looking = input.lookHeld || Math.abs(input.lookX) + Math.abs(input.lookY) > 0;
+        const lookMoving = Math.abs(input.lookX) + Math.abs(input.lookY) > 0;
+        // Cars keep the previous rule (pointer lock counts as looking). On foot,
+        // pointer lock alone must not freeze the camera: only mouse motion, the
+        // look pad, or the gamepad stick count as manipulating the view.
+        const looking = input.lookHeld || lookMoving;
+        const footLooking = input.lookPad || lookMoving;
         if (this.localCar >= 0 || this.shotPitch !== null) {
           // cars and scripted shots keep the previous follow + look-offset camera
           if (looking && this.shotPitch === null) {
@@ -1015,17 +1028,17 @@ export class Game {
           if (this.shotPitch === null) this.camPitch = damp(this.camPitch, this.pitchTarget, 8, dt);
           this.followYaw = dampAngle(this.followYaw, this.player.yaw + Math.PI, this.localCar >= 0 ? 2.4 : 3.2, dt);
           this.camYaw = this.followYaw + this.lookYaw;
-        } else if (looking) {
+        } else if (footLooking) {
           this.orbitYaw -= input.lookX * sens;
           this.pitchTarget = Math.max(0.18, Math.min(1.15, this.pitchTarget + input.lookY * sens));
-          this.lookHold = 0.7;
+          this.lookHold = FOOT_RECENTER_HOLD;
           this.camYaw = this.orbitYaw;
           this.followYaw = this.orbitYaw;
           this.camPitch = damp(this.camPitch, this.pitchTarget, 10, dt);
         } else {
           this.lookHold = Math.max(0, this.lookHold - dt);
           if (this.lookHold <= 0 && input.mag > 0.18) {
-            this.orbitYaw = dampAngle(this.orbitYaw, this.player.yaw + Math.PI, 1.8, dt);
+            this.orbitYaw = dampAngle(this.orbitYaw, this.player.yaw + Math.PI, FOOT_RECENTER_LAMBDA, dt);
           }
           this.camYaw = dampAngle(this.camYaw, this.orbitYaw, 12, dt);
           this.followYaw = this.orbitYaw;

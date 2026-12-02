@@ -7,8 +7,10 @@ export type FrameInput = {
   act: boolean;
   lookX: number;
   lookY: number;
-  /** Finger or mouse button is holding a look drag. */
+  /** Finger or mouse button is holding a look drag, or the pointer is locked. */
   lookHeld: boolean;
+  /** Finger is on the on-screen look pad. Pointer lock alone is not this. */
+  lookPad: boolean;
 };
 
 type Stick = { x: number; y: number; mag: number; active: boolean };
@@ -225,7 +227,8 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
         padJump = a;
         padAct = x;
       }
-      const lookHeld = Boolean(document.pointerLockElement) || [...pointers.values()].some((p) => p.zone === 'look');
+      const lookPad = [...pointers.values()].some((p) => p.zone === 'look');
+      const lookHeld = Boolean(document.pointerLockElement) || lookPad;
       const frame: FrameInput = {
         moveX: mx,
         moveY: my,
@@ -236,6 +239,7 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
         lookX,
         lookY,
         lookHeld,
+        lookPad,
       };
       jumpEdge = false;
       actEdge = false;
