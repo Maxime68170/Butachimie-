@@ -72,10 +72,11 @@ export function createPlayer(x0: number, z0: number, yaw0: number, col: Collisio
     const running = input.run && mag > 0.2;
     player.running = running;
     const target = (running ? RUN : WALK) * mag;
-    const response = player.grounded ? (running ? 4.6 : 3.2) : 1.6;
+    // short accel/brake so walking feels less binary, without mushy collisions
+    const response = player.grounded ? (running ? 4.0 : 2.6) : 1.6;
     if (mag < 0.05) {
-      player.vx = damp(player.vx, 0, 3.1, dt);
-      player.vz = damp(player.vz, 0, 3.1, dt);
+      player.vx = damp(player.vx, 0, 2.6, dt);
+      player.vz = damp(player.vz, 0, 2.6, dt);
     } else {
       player.vx = damp(player.vx, nx * target, response, dt);
       player.vz = damp(player.vz, nz * target, response, dt);
@@ -135,7 +136,7 @@ export function createPlayer(x0: number, z0: number, yaw0: number, col: Collisio
 
     if (player.speed > 0.45 && mag > 0.1) {
       const facing = Math.atan2(player.vx, player.vz);
-      player.yaw = dampAngle(player.yaw, facing, 5.5, dt);
+      player.yaw = dampAngle(player.yaw, facing, 4.6, dt);
     }
   }
 

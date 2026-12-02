@@ -79,6 +79,9 @@ export type DebugAPI = {
   jump: () => void;
   place: (x: number, y: number, z: number, yaw?: number) => void;
   setLook: (yaw: number) => void;
+  /** Apply a look delta as if the mouse had moved (dx, dy) pixels. */
+  nudgeLook: (dx: number, dy: number) => void;
+  orbit: number;
   frame: (pitch: number, look: number, dist: number) => void;
   overview: (x: number | null, z?: number, height?: number, fov?: number) => void;
   /** Flood-fill walkable ground from a point; distance from each valve to the nearest reachable cell. */
@@ -125,8 +128,11 @@ export class Game {
   private overview: { x: number; z: number; h: number; fov: number } | null = null;
   private baseFov = 58;
   private followYaw = 0;
+  /** World-space camera yaw on foot (mouse/gamepad orbit). */
+  private orbitYaw = 0;
   private lookYaw = 0;
   private lookYawTarget = 0;
+  private touchUi = false;
   private pitchTarget = 0.42;
   private sens = readSens();
   private lookHold = 0;
@@ -273,6 +279,7 @@ export class Game {
     this.applyTierScale(this.graphics.tier);
     this.bindGfx();
     this.bindSens();
+    this.bindPointerLock();
     this.resize();
     if (params.reset) clearSave();
     this.collectedIds = loadSave();
@@ -282,6 +289,7 @@ export class Game {
     const spawn = this.world.spots.spawn;
     this.player = createPlayer(spawn.x, spawn.z, spawn.yaw, this.world.collision);
     this.followYaw = spawn.yaw + Math.PI;
+    this.orbitYaw = this.followYaw;
     this.camYaw = this.followYaw;
     this.input = createInput(hud.joystick, hud.knob);
     this.hud.setCount(this.collectedCount(), this.world.checkpoints.defs.length);
@@ -305,6 +313,7 @@ export class Game {
         z: this.player.z,
         yaw: this.player.yaw,
         cam: this.camYaw,
+        orbit: this.orbitYaw,
         count: this.collectedCount(),
         total: this.world.checkpoints.defs.length,
         grounded: true,
@@ -356,8 +365,16 @@ export class Game {
           this.shotPitch = null;
           this.shotDist = 0;
           this.followYaw = this.player.yaw + Math.PI;
+          this.orbitYaw = this.followYaw;
           this.camYaw = this.followYaw;
           this.syncBody();
+        },
+        nudgeLook: (dx: number, dy: number) => {
+          const scale = this.sens / 32;
+          const sens = 0.00115 * scale;
+          this.orbitYaw -= dx * sens;
+          this.pitchTarget = Math.max(0.18, Math.min(1.15, this.pitchTarget + dy * sens));
+          this.camYaw = this.orbitYaw;
         },
         setLook: (yaw: number) => {
           this.lookYaw = yaw;
@@ -456,6 +473,7 @@ export class Game {
         z: { get: () => this.player.z },
         yaw: { get: () => this.player.yaw },
         cam: { get: () => this.camYaw },
+        orbit: { get: () => this.orbitYaw },
         count: { get: () => this.collectedCount() },
         grounded: { get: () => this.player.grounded },
         room: { get: () => this.net.room() },
@@ -488,6 +506,7 @@ export class Game {
     this.input.enable();
     this.multiSpawn();
     const touch = params.touch || mobile || window.matchMedia('(pointer: coarse)').matches;
+    this.touchUi = touch;
     this.hud.begin(touch);
     this.hud.fail(false);
     this.hud.complete(false);
@@ -498,19 +517,14 @@ export class Game {
     else this.hud.showBriefing();
     this.hud.showHint(
       this.free
-        ? 'Balade-toi dans l\'usine. Pas de chrono, pas de vannes à trouver.'
+        ? (touch
+          ? 'Balade-toi dans l\'usine. Joystick à gauche, glisse à droite pour regarder.'
+          : 'Clic pour capturer la souris, Échap pour le curseur (répliques et menus). ZQSD ou flèches pour marcher.')
         : touch
-          ? 'Approche une vanne et appuie sur Vanne. Le chrono est lancé après le briefing.'
-          : 'Approche une vanne et appuie sur E pour la manœuvrer. Espace : sauter.',
+          ? 'Approche une vanne et appuie sur Vanne. Joystick à gauche, glisse à droite pour regarder.'
+          : 'Clic pour la souris, Échap pour le curseur. E : vanne. Espace : sauter. ZQSD ou flèches pour marcher.',
     );
-    window.setTimeout(() => this.hud.hideHint(), 8000);
-    if (!touch) {
-      const canvas = this.renderer.domElement;
-      canvas.addEventListener('pointerdown', () => {
-        if (document.pointerLockElement) return;
-        void canvas.requestPointerLock();
-      });
-    }
+    window.setTimeout(() => this.hud.hideHint(), 9000);
   }
 
   replay(): void {
@@ -523,6 +537,7 @@ export class Game {
     this.lookYawTarget = 0;
     this.pitchTarget = this.restPitch;
     this.followYaw = spawn.yaw + Math.PI;
+    this.orbitYaw = this.followYaw;
     this.camYaw = this.followYaw;
     this.hud.complete(false);
     this.hud.fail(false);
@@ -606,6 +621,34 @@ export class Game {
     });
   }
 
+  private bindPointerLock(): void {
+    const canvas = this.renderer.domElement;
+    const ui = '#hud, #sens, #lines, #tools, #wheel, #looks, #title, #briefing, #done, #fail, #multi, #use, #horn, #act, #jump, #room-badge, button, a, input, textarea, label';
+    const panelOpen = () => {
+      const wheel = document.getElementById('wheel');
+      const looks = document.getElementById('looks');
+      return Boolean((wheel && !wheel.hidden) || (looks && !looks.hidden));
+    };
+    canvas.addEventListener('pointerdown', (event) => {
+      if (!this.playing || this.touchUi || this.briefing || this.missionOver) return;
+      const target = event.target;
+      if (target instanceof Element && target.closest(ui)) return;
+      if (panelOpen()) return;
+      if (!document.pointerLockElement) void canvas.requestPointerLock();
+    });
+    const unlock = () => {
+      if (document.pointerLockElement) document.exitPointerLock();
+    };
+    document.getElementById('btn-wheel')?.addEventListener('click', unlock);
+    document.getElementById('btn-look')?.addEventListener('click', unlock);
+    document.getElementById('lines')?.addEventListener('pointerdown', unlock, true);
+    document.getElementById('tools')?.addEventListener('pointerdown', unlock, true);
+    document.getElementById('sens')?.addEventListener('pointerdown', unlock, true);
+    document.addEventListener('keydown', (event) => {
+      if (event.code === 'Escape') unlock();
+    });
+  }
+
   private resize(): void {
     const w = window.visualViewport?.width ?? window.innerWidth;
     const h = window.visualViewport?.height ?? window.innerHeight;
@@ -661,6 +704,7 @@ export class Game {
     this.lookYawTarget = 0;
     this.pitchTarget = this.restPitch;
     this.followYaw = spawn.yaw + Math.PI;
+    this.orbitYaw = this.followYaw;
     this.camYaw = this.followYaw;
     this.syncBody();
   }
@@ -716,6 +760,9 @@ export class Game {
     this.player.speed = 0;
     this.lookYaw = 0;
     this.lookYawTarget = 0;
+    this.orbitYaw = this.player.yaw + Math.PI;
+    this.followYaw = this.orbitYaw;
+    this.camYaw = this.orbitYaw;
     this.hud.toast(seat === 0
       ? 'Au volant : ZQSD ou flèches, H klaxon, F pour descendre.'
       : 'Passager : F pour descendre.');
@@ -950,23 +997,41 @@ export class Game {
         const scale = this.sens / 32;
         const sens = (window.matchMedia('(pointer: coarse)').matches ? 0.0022 : 0.00115) * scale;
         const looking = input.lookHeld || Math.abs(input.lookX) + Math.abs(input.lookY) > 0;
-        if (looking) {
-          this.lookYawTarget = Math.max(-1.15, Math.min(1.15, this.lookYawTarget - input.lookX * sens));
-          this.pitchTarget = Math.max(0.22, Math.min(1.05, this.pitchTarget + input.lookY * sens));
-          this.lookHold = 0.45;
+        if (this.localCar >= 0 || this.shotPitch !== null) {
+          // cars and scripted shots keep the previous follow + look-offset camera
+          if (looking && this.shotPitch === null) {
+            this.lookYawTarget = Math.max(-1.15, Math.min(1.15, this.lookYawTarget - input.lookX * sens));
+            this.pitchTarget = Math.max(0.22, Math.min(1.05, this.pitchTarget + input.lookY * sens));
+            this.lookHold = 0.45;
+          } else {
+            this.lookHold = Math.max(0, this.lookHold - dt);
+          }
+          if (!looking && this.lookHold <= 0 && this.shotPitch === null) {
+            this.lookYawTarget = dampAngle(this.lookYawTarget, 0, 3, dt);
+            this.pitchTarget = damp(this.pitchTarget, this.restPitch, 2, dt);
+          }
+          this.lookYaw = dampAngle(this.lookYaw, this.lookYawTarget, 8, dt);
+          if (this.shotPitch === null) this.camPitch = damp(this.camPitch, this.pitchTarget, 8, dt);
+          this.followYaw = dampAngle(this.followYaw, this.player.yaw + Math.PI, this.localCar >= 0 ? 2.4 : 3.2, dt);
+          this.camYaw = this.followYaw + this.lookYaw;
+        } else if (looking) {
+          this.orbitYaw -= input.lookX * sens;
+          this.pitchTarget = Math.max(0.18, Math.min(1.15, this.pitchTarget + input.lookY * sens));
+          this.lookHold = 0.7;
+          this.camYaw = this.orbitYaw;
+          this.followYaw = this.orbitYaw;
+          this.camPitch = damp(this.camPitch, this.pitchTarget, 10, dt);
         } else {
           this.lookHold = Math.max(0, this.lookHold - dt);
+          if (this.lookHold <= 0 && input.mag > 0.18) {
+            this.orbitYaw = dampAngle(this.orbitYaw, this.player.yaw + Math.PI, 1.8, dt);
+          }
+          this.camYaw = dampAngle(this.camYaw, this.orbitYaw, 12, dt);
+          this.followYaw = this.orbitYaw;
+          this.camPitch = damp(this.camPitch, this.pitchTarget, 8, dt);
         }
-        if (!looking && this.lookHold <= 0 && this.shotPitch === null) {
-          this.lookYawTarget = dampAngle(this.lookYawTarget, 0, 3, dt);
-          this.pitchTarget = damp(this.pitchTarget, this.restPitch, 2, dt);
-        }
-        this.lookYaw = dampAngle(this.lookYaw, this.lookYawTarget, 8, dt);
-        if (this.shotPitch === null) this.camPitch = damp(this.camPitch, this.pitchTarget, 8, dt);
         this.world.simulate(dt, this.player.x, this.player.z);
         if (this.localCar < 0) this.player.step(dt, input, this.world.collision, this.camYaw);
-        this.followYaw = dampAngle(this.followYaw, this.player.yaw + Math.PI, this.localCar >= 0 ? 2.4 : 3.2, dt);
-        this.camYaw = this.followYaw + this.lookYaw;
         if (!this.free && this.localCar < 0) this.operate(input);
       } else {
         this.world.simulate(dt, 0, 30);

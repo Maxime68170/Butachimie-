@@ -21,10 +21,12 @@ export type Input = {
   pulseJump: () => void;
 };
 
+// KeyboardEvent.code is the physical key: KeyW is Z on an AZERTY keyboard.
 const KEY_FWD = new Set(['KeyW', 'ArrowUp']);
 const KEY_BACK = new Set(['KeyS', 'ArrowDown']);
 const KEY_LEFT = new Set(['KeyA', 'ArrowLeft']);
 const KEY_RIGHT = new Set(['KeyD', 'ArrowRight']);
+const UI_SEL = '#done, #fail, #title, #briefing, #hud, #sens, #lines, #tools, #wheel, #looks, #multi, #use, #horn, #act, #jump, #room-badge, button, a, input, textarea, label';
 
 export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
   let enabled = false;
@@ -35,6 +37,8 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
   let lookX = 0;
   let lookY = 0;
   let virtual: { x: number; y: number; run: boolean } | null = null;
+  let padJump = false;
+  let padAct = false;
 
   const pointers = new Map<number, { zone: 'move' | 'look'; x: number; y: number; ox: number; oy: number }>();
   const stick: Stick = { x: 0, y: 0, mag: 0, active: false };
@@ -68,7 +72,7 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
       e.preventDefault();
       return;
     }
-    if (target instanceof Element && target.closest('#done, #title, button, a')) return;
+    if (target instanceof Element && target.closest(UI_SEL)) return;
     e.preventDefault();
     const left = e.clientX < window.innerWidth * 0.46;
     const zone = left ? 'move' : 'look';
@@ -198,7 +202,30 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
         mag = Math.min(1, Math.hypot(mx, my));
         run = run || virtual.run;
       }
-      const lookHeld = [...pointers.values()].some((p) => p.zone === 'look');
+      const gp = typeof navigator !== 'undefined' ? navigator.getGamepads?.().find((g) => g) : null;
+      if (gp) {
+        const dead = (v: number) => (Math.abs(v) < 0.18 ? 0 : v);
+        const lx = dead(gp.axes[0] ?? 0);
+        const ly = dead(-(gp.axes[1] ?? 0));
+        const lmag = Math.min(1, Math.hypot(lx, ly));
+        if (lmag > mag) {
+          mx = lx;
+          my = ly;
+          mag = lmag;
+        }
+        if (lmag > 0.82 || gp.buttons[6]?.pressed || gp.buttons[7]?.pressed) run = true;
+        const rx = dead(gp.axes[2] ?? 0);
+        const ry = dead(gp.axes[3] ?? gp.axes[5] ?? 0);
+        lookX += rx * 24;
+        lookY += ry * 24;
+        const a = Boolean(gp.buttons[0]?.pressed);
+        const x = Boolean(gp.buttons[2]?.pressed || gp.buttons[1]?.pressed);
+        if (a && !padJump) jumpEdge = true;
+        if (x && !padAct) actEdge = true;
+        padJump = a;
+        padAct = x;
+      }
+      const lookHeld = Boolean(document.pointerLockElement) || [...pointers.values()].some((p) => p.zone === 'look');
       const frame: FrameInput = {
         moveX: mx,
         moveY: my,
