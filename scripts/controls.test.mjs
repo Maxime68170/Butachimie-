@@ -71,10 +71,18 @@ test('la souris oriente la caméra en continu, ZQSD déplace Jeff', { timeout: 1
     await page.evaluate(() => window.__nordchim.setStick(0, 1, false));
     await wait(5000);
     await page.evaluate(() => window.__nordchim.clearStick());
-    const end = await page.evaluate(() => ({ x: window.__nordchim.x, z: window.__nordchim.z }));
-    const walked = Math.hypot(end.x - originPos.x, end.z - originPos.z);
-    console.log('marche', walked.toFixed(2));
+    await wait(80);
+    const stopped = await page.evaluate(() => ({ x: window.__nordchim.x, z: window.__nordchim.z, speed: window.__nordchim.speed }));
+    const walked = Math.hypot(stopped.x - originPos.x, stopped.z - originPos.z);
+    console.log('marche', walked.toFixed(2), 'vitesse', Number(stopped.speed).toFixed(3));
     assert.ok(walked > 2, `Jeff n'a pas avancé (${walked.toFixed(2)} m)`);
+    assert.ok(stopped.speed < 0.02, `Jeff glisse encore (vitesse ${Number(stopped.speed).toFixed(3)})`);
+    await wait(800);
+    const afterStop = await page.evaluate(() => ({ x: window.__nordchim.x, z: window.__nordchim.z, speed: window.__nordchim.speed }));
+    const slide = Math.hypot(afterStop.x - stopped.x, afterStop.z - stopped.z);
+    console.log('glissade', slide.toFixed(3), 'vitesse', Number(afterStop.speed).toFixed(3));
+    assert.ok(slide < 0.02, `glissade après relâchement (${slide.toFixed(3)} m)`);
+    assert.ok(afterStop.speed < 0.02, `vitesse non nulle après l'arrêt (${Number(afterStop.speed).toFixed(3)})`);
   } finally {
     await browser.close();
   }

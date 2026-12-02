@@ -72,11 +72,12 @@ export function createPlayer(x0: number, z0: number, yaw0: number, col: Collisio
     const running = input.run && mag > 0.2;
     player.running = running;
     const target = (running ? RUN : WALK) * mag;
-    // short accel/brake so walking feels less binary, without mushy collisions
+    // Short accel when starting, so walking is less binary. Braking is instant:
+    // no slide once the keyboard, stick or gamepad is released.
     const response = player.grounded ? (running ? 4.0 : 2.6) : 1.6;
     if (mag < 0.05) {
-      player.vx = damp(player.vx, 0, 2.6, dt);
-      player.vz = damp(player.vz, 0, 2.6, dt);
+      player.vx = 0;
+      player.vz = 0;
     } else {
       player.vx = damp(player.vx, nx * target, response, dt);
       player.vz = damp(player.vz, nz * target, response, dt);
