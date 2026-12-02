@@ -192,7 +192,11 @@ export function createEntrance(batch: Batcher, col: Collision): Entrance {
   const gardePlate2 = gardePlate.clone();
   gardePlate2.position.set(hx, hh - 0.3, hz - hd / 2 - 0.06);
   gardePlate2.rotation.y = Math.PI;
-    object.add(gardePlate, gardePlate2);
+  // South facade: +Z is south, this is the face arrivals from the road see.
+  const gardePlate3 = gardePlate.clone();
+  gardePlate3.position.set(hx, hh - 0.3, hz + hd / 2 + 0.06);
+  gardePlate3.rotation.y = 0;
+  object.add(gardePlate, gardePlate2, gardePlate3);
 
   // ----- barrier, raised
   const bx = gx - PILLAR + 0.7;

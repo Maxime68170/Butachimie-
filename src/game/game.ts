@@ -240,6 +240,7 @@ export class Game {
       shake: (seconds) => {
         this.shake = Math.max(this.shake, seconds);
       },
+      collision: this.world.collision,
     });
     this.scene.add(this.life.object);
     this.audio.setFires(this.world.life.fires);

@@ -6,7 +6,7 @@
  */
 
 export type VoiceId =
-  | 'l1' | 'l2' | 'l3'
+  | 'l1' | 'l2' | 'l3' | 'l4'
   | 'g1'
   | 's1' | 's2' | 's3' | 's4'
   | 'b1' | 'b2'
@@ -14,13 +14,16 @@ export type VoiceId =
   | 'v1'
   | 'w1' | 'w2' | 'k1' | 'k2'
   | 'c1' | 'c2'
-  | 'e1' | 'e2' | 'e3' | 'e4' | 'e5';
+  | 'e1' | 'e2' | 'e3' | 'e4' | 'e5'
+  | 't1' | 't2' | 't3'
+  | 'f1' | 'f2' | 'f3';
 
 /** Text of every clip: bubble text and speechSynthesis fallback. */
 export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; speech?: Array<{ text: string; lang: 'fr-FR' | 'de-DE' }> }> = {
   l1: { text: 'Suce mes boules !', lang: 'fr-FR', speech: [{ text: 'Suce mes bouuules !', lang: 'fr-FR' }] },
   l2: { text: 'N\'arrête !', lang: 'fr-FR' },
   l3: { text: 'J\'adore rigoler là !', lang: 'fr-FR' },
+  l4: { text: 'J\'m\'en bats les couilles !', lang: 'fr-FR', speech: [{ text: 'Je m\'en bats les couilles !', lang: 'fr-FR' }] },
   // the hidden German foreman: French sentence between two German words
   g1: {
     text: 'Arbeit ! Le soixante-douze vingt-sept est déjà à 1% ! Schnell !!',
@@ -52,10 +55,16 @@ export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; sp
   e3: { text: 'À toi de jouer !', lang: 'fr-FR' },
   e4: { text: 'Bien joué !', lang: 'fr-FR' },
   e5: { text: 'On y va !', lang: 'fr-FR' },
+  t1: { text: 'Salut ! Livraison de tacos pour l\'équipe B ADN… vous savez où ils sont ?', lang: 'fr-FR' },
+  t2: { text: 'Ils m\'ont dit : au fond à gauche… mais y a pas de gauche !', lang: 'fr-FR' },
+  t3: { text: 'Les tacos ils refroidissent, je cherche l\'équipe B ADN depuis le parking !', lang: 'fr-FR' },
+  f1: { text: 'Ils ont encore augmenté le prix du paquet !', lang: 'fr-FR' },
+  f2: { text: 'Dix minutes de pause, c\'est la loi.', lang: 'fr-FR' },
+  f3: { text: 'Tu veux une clope ? Je déconne, elles sont à quatorze euros.', lang: 'fr-FR' },
 };
 
-/** The three side buttons, in order. */
-export const LINES: VoiceId[] = ['l1', 'l2', 'l3'];
+/** The side buttons, in order. */
+export const LINES: VoiceId[] = ['l1', 'l2', 'l3', 'l4'];
 /** Short phrases of the wheel. */
 export const WHEEL_PHRASES: VoiceId[] = ['e1', 'e2', 'e3', 'e4', 'e5'];
 

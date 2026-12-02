@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBuffer, lerpAngle, pushSample, sampleAt } from '../shared/interp.mjs';
 import { startServer } from '../server/index.mjs';
-import { createHub, sanitizeName } from '../server/rooms.mjs';
+import { createHub, sanitizeName, SAY_VOICES } from '../server/rooms.mjs';
+
+test('the clickable line l4 is on the multiplayer say whitelist', () => {
+  assert.ok(SAY_VOICES.includes('l4'));
+});
 
 test('interpolation stays between snapshots and takes the short yaw', () => {
   const buffer = createBuffer();

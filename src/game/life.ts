@@ -21,8 +21,11 @@ import { VOICES } from './audio';
 import { createCharacter, type Character } from './character';
 import { columns55aSouth } from './layout';
 import { addMoustache, enhance, type Extras } from './persona';
+import type { Collision } from './collision';
+import { createDelivery } from './delivery';
 import { CREW } from './picket';
 import { GUARD } from './entrance';
+import { createSmokers } from './smokers';
 
 export type Pt = { x: number; z: number };
 
@@ -40,6 +43,7 @@ export type LifeCtx = {
   audio: AudioBus;
   bubble: (key: string, text: string, where: () => { x: number; y: number; z: number } | null, ms?: number) => void;
   shake: (seconds: number) => void;
+  collision: Collision;
 };
 
 export type PlayerState = { x: number; y: number; z: number; mission: boolean; briefing: boolean };
@@ -89,6 +93,30 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
   guard.setYaw(0.35);
   object.add(guard.root);
   let guardTalk = 0;
+
+  // Desk guard visible through the glass (the booth itself stays solid).
+  const deskAt = { x: GUARD.x - 0.15, z: GUARD.z };
+  const deskGuard = createCharacter({
+    simple: true,
+    gear: false,
+    pose: 'sit',
+    skin: std(0xc68642, 0.6),
+    cloth: std(0x1d3a6e, 0.8),
+    hair: std(0x2a211c, 0.8),
+    shoes: std(0x15120f, 0.7),
+    vest: std(0xe8f20a, 0.7),
+  });
+  deskGuard.root.position.set(deskAt.x, 0, deskAt.z);
+  deskGuard.setYaw(Math.PI / 2);
+  object.add(deskGuard.root);
+
+  const delivery = createDelivery(ctx.collision);
+  object.add(delivery.object);
+  let courierTalk = 0;
+
+  const smokers = createSmokers(ctx.collision);
+  object.add(smokers.object);
+  const smokeN: number[] = [];
 
   // ----- German foreman behind a distillation column, ordinary site clothing
   const col = columns55aSouth[4];
@@ -265,7 +293,7 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
       if (fstate === 'hidden') startForeman(0, 0);
     },
     debug() {
-      return { foreman: fstate, foremanAt: { ...fpos }, home, truck: truckState, truckZ, cat: catT, bubbles: Object.keys(cool) };
+      return { foreman: fstate, foremanAt: { ...fpos }, home, truck: truckState, truckZ, cat: catT, courier: delivery.at, smokers: smokers.npcs.map((n) => n.at), bubbles: Object.keys(cool) };
     },
     update(dt, p) {
       clock += dt;
@@ -277,6 +305,24 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
         guard.setYaw(Math.atan2(p.x - guardAt.x, p.z - guardAt.z));
         say(ctx, 'guard', guardTalk++ % 2 === 0 ? 'b1' : 'b2', guardAt, 2.1);
       }
+      const dd = dist(deskAt, p.x, p.z);
+      if (dd < 40) deskGuard.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });
+      // taco courier in front of the post
+      const dc = dist(delivery.at, p.x, p.z);
+      if (dc < 40) delivery.courier.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });
+      if (dc < 7 && ready('courier', clock, 16)) {
+        delivery.courier.setYaw(Math.atan2(p.x - delivery.at.x, p.z - delivery.at.z));
+        say(ctx, 'courier', (['t1', 't2', 't3'] as const)[courierTalk++ % 3], delivery.at, 2.05);
+      }
+      smokers.update(dt, p.x, p.z);
+      smokers.npcs.forEach((who, i) => {
+        const near = dist(who.at, p.x, p.z) < who.r;
+        if (near && who.turn) who.character.setYaw(Math.atan2(p.x - who.at.x, p.z - who.at.z));
+        if (near && ready('smoke' + i, clock, 14)) {
+          const id = who.voices[(smokeN[i] = (smokeN[i] ?? 0) + 1) % who.voices.length];
+          window.setTimeout(() => say(ctx, 'smoke' + i, id, who.at, who.h), 280);
+        }
+      });
       // foreman
       foremanUpdate(dt, p);
       // strikers

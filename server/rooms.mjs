@@ -2,7 +2,7 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 8;
 const MAX_ROOMS = 400;
 /** Voice lines and wheel phrases a player may shout, and the emotes they may play. */
-export const SAY_VOICES = ['l1', 'l2', 'l3', 'e1', 'e2', 'e3', 'e4', 'e5'];
+export const SAY_VOICES = ['l1', 'l2', 'l3', 'l4', 'e1', 'e2', 'e3', 'e4', 'e5'];
 export const SAY_EMOTES = ['dance', 'clap', 'wave', 'horn'];
 export const CAR_COUNT = 3;
 export const CAR_SEATS = 4;

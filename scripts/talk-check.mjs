@@ -18,15 +18,53 @@ try {
     const r = await page.evaluate(() => ({ cool: window.__nordchim.life().bubbles, text: [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && /viré|échantillons|lunettes|mon grand|choucroute/i.test(e.textContent)).map((e) => e.textContent) }));
     console.log(n, JSON.stringify(r));
   }
+  const waitBubble = async (place, re, label) => {
+    await page.evaluate((fn) => {
+      const [x, y, z, yaw] = fn;
+      window.__nordchim.place(x, y, z, yaw);
+    }, place);
+    const found = await page.waitForFunction((src) => {
+      const text = [...document.querySelectorAll('.bubble')].map((e) => e.textContent || '');
+      const cool = window.__nordchim.life().bubbles;
+      return text.some((t) => new RegExp(src, 'i').test(t)) ? { cool, text } : null;
+    }, { timeout: 8000 }, re);
+    const data = await found.jsonValue();
+    console.log(label, JSON.stringify(data));
+    return data;
+  };
+
   // piquet CGT à l'entrée : le premier cri est « On les emmerde ! »
-  await page.evaluate(() => window.__nordchim.place(-40, 0, 66, Math.PI));
-  await wait(3000);
-  const picket = await page.evaluate(() => ({
-    cool: window.__nordchim.life().bubbles,
-    text: [...document.querySelectorAll('*')].filter((e) => e.children.length === 0 && /emmerde|lâche rien|CGT|Tous ensemble/i.test(e.textContent || '')).map((e) => e.textContent),
-  }));
-  console.log('picket', JSON.stringify(picket));
+  const picket = await waitBubble([-40, 0, 66, Math.PI], 'On les emmerde !', 'picket');
   if (!picket.text.some((t) => /On les emmerde !/.test(t || ''))) {
     throw new Error('le piquet CGT n\'a pas crié « On les emmerde ! » : ' + JSON.stringify(picket));
+  }
+
+  // Livreur de tacos devant le poste de garde
+  const courier = await waitBubble([-51.2, 0, 67.2, Math.PI], 'tacos|équipe B ADN|pas de gauche', 'courier');
+  if (!courier.text.some((t) => /tacos|équipe B ADN|pas de gauche/i.test(t || ''))) {
+    throw new Error('le livreur de tacos n\'a pas parlé : ' + JSON.stringify(courier));
+  }
+
+  // Fumeurs au LOCAL FUMEUR, au sud de la Restaurette
+  const smokers = await waitBubble([-78.5, 0, -1.2, Math.PI], "paquet|pause, c'est la loi|clope|quatorze euros", 'smokers');
+  if (!smokers.text.some((t) => /paquet|pause, c'est la loi|clope|quatorze euros/i.test(t || ''))) {
+    throw new Error('les fumeurs n\'ont pas parlé : ' + JSON.stringify(smokers));
+  }
+
+  // Phrase cliquable du joueur : « J'm'en bats les couilles ! »
+  const hasL4 = await page.$('#lines .line[data-say="l4"]');
+  if (!hasL4) throw new Error('bouton l4 manquant dans #lines');
+  await page.click('#lines .line[data-say="l4"]');
+  await wait(800);
+  const line = await page.evaluate(() => ({
+    label: document.querySelector('#lines .line[data-say="l4"]')?.textContent,
+    text: [...document.querySelectorAll('.bubble')].map((e) => e.textContent),
+  }));
+  console.log('l4', JSON.stringify(line));
+  if (!/J'm'en bats les couilles !/.test(line.label || '')) {
+    throw new Error('libellé l4 incorrect : ' + JSON.stringify(line));
+  }
+  if (!line.text.some((t) => /J'm'en bats les couilles !/.test(t || ''))) {
+    throw new Error('la phrase l4 n\'est pas apparue en bulle : ' + JSON.stringify(line));
   }
 } finally { await browser.close(); }

@@ -596,13 +596,13 @@ body.touch .hint-keys { display: none; }
   top: calc(212px + env(safe-area-inset-top));
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  width: 158px;
+  gap: 5px;
+  width: 176px;
   pointer-events: none;
 }
 #lines .line {
   pointer-events: auto;
-  min-height: 38px;
+  min-height: 34px;
   padding: 6px 10px;
   border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 12px;
@@ -709,8 +709,8 @@ body.touch .hint-keys { display: none; }
 .bubble.peer { background: #cfe4ff; }
 body:not(.playing) #lines, body:not(.playing) #tools, body:not(.playing) .panel { display: none; }
 @media (max-height: 430px) {
-  #lines { top: calc(206px + env(safe-area-inset-top)); width: 150px; gap: 4px; }
-  #lines .line { min-height: 34px; font-size: 14px; }
+  #lines { top: calc(196px + env(safe-area-inset-top)); width: 168px; gap: 3px; }
+  #lines .line { min-height: 30px; font-size: 13px; }
   #tools { top: calc(110px + env(safe-area-inset-top)); }
   .panel { top: calc(160px + env(safe-area-inset-top)); max-height: calc(100vh - 170px); }
 }
