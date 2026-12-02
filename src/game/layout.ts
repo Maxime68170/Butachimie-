@@ -3,10 +3,10 @@
  * Monde : x vers l'est, z vers le sud, nord en haut, en mètres.
  *
  * Enceinte (clôture) : x -110..110, z -70..60.
- *  - en haut à gauche : LABO (haut et étroit) puis CAFÉTÉRIA juste dessous ;
+ *  - en haut à gauche : LABO puis RESTAURETTE juste dessous ;
  *  - au centre en haut : FOSSE 6000 (rétention profonde remplie d'eau) ;
- *  - colonne de droite, de haut en bas : SYNTHÈSE 55 B, DISTILLATION 55 A,
- *    puis MIXTE 1 (53 A) et MIXTE 2 (53 ST) accolées ;
+ *  - colonne de droite, de haut en bas : SYNTHÈSE, DISTILLATION,
+ *    puis les deux ateliers MIXTE accolés ;
  *  - au centre gauche, plus bas : le LEC ;
  *  - en bas à gauche : POSTE DE GARDE, ENTRÉE juste à sa droite dans la clôture
  *    du bas, les grévistes dehors devant, START au sud, un peu à gauche.
@@ -56,13 +56,13 @@ export const GATE_AT = { x: -40, z: FENCE.maxZ };
 export const zones = {
   sdc: rect('LEC 514', -50, -50 + 32.94, 6, 36.6),
   pit: rect('Fosse 6000', -9.5, 9.5, -50, -18),
-  synthese: rect('Synthèse 55 B', 30, 96, -66, -31.1),
-  distillation: rect('Distillation 55 A', 30, 96, -23, 4.5),
-  mixte1: rect('Mixte 1 · 53 A', 30, 57.5, 14, 36),
-  mixte2: rect('Mixte 2 · 53 ST', 57.5, 100, 14, 36),
+  synthese: rect('Synthèse', 30, 96, -66, -31.1),
+  distillation: rect('Distillation', 30, 96, -23, 4.5),
+  mixte1: rect('Mixte', 30, 57.5, 14, 36),
+  mixte2: rect('Mixte', 57.5, 100, 14, 36),
   mixte: rect('Unité mixte 53', 30, 100, 14, 36),
-  labo: rect('Labo', -81.1, -66.1, -65.1, -38),
-  cafeteria: rect('Cafétéria', -81.1, -69.1, -23.5, -8.5),
+  labo: rect('Labo', -81.1, -69.1, -65.1, -50.1),
+  cafeteria: rect('Restaurette', -81.1, -69.1, -23.5, -8.5),
 };
 
 /** Dalles béton sous les unités et les abords. */

@@ -1191,11 +1191,12 @@ export class Game {
       const label = (t: string, r: { minX: number; maxX: number; minZ: number; maxZ: number }) =>
         ctx.fillText(t, px((r.minX + r.maxX) / 2), py((r.minZ + r.maxZ) / 2));
       label('LEC', zones.sdc);
-      label('55B', zones.synthese);
-      label('55A', zones.distillation);
-      label('53A', zones.mixte1);
-      label('53ST', zones.mixte2);
+      label('SYNTHÈSE', zones.synthese);
+      label('DISTILLATION', zones.distillation);
+      label('MIXTE', zones.mixte1);
+      label('MIXTE', zones.mixte2);
       label('6000', zones.pit);
+      for (const v of VISITS) label(v.title, v);
     }
     if (!this.free) for (let i = 0; i < this.world.checkpoints.defs.length; i++) {
       const d = this.world.checkpoints.defs[i];

@@ -18,17 +18,17 @@ export type VoiceId =
 
 /** Text of every clip: bubble text and speechSynthesis fallback. */
 export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; speech?: Array<{ text: string; lang: 'fr-FR' | 'de-DE' }> }> = {
-  l1: { text: 'Suce mes boules', lang: 'fr-FR' },
+  l1: { text: 'Suce mes boules !', lang: 'fr-FR', speech: [{ text: 'Suce mes bouuuuules !', lang: 'fr-FR' }] },
   l2: { text: 'N\'arrête !', lang: 'fr-FR' },
-  l3: { text: 'Ah j\'aime bien rigoler là', lang: 'fr-FR' },
+  l3: { text: 'J\'adore rigoler là !', lang: 'fr-FR' },
   // the hidden German foreman: French sentence between two German words
   g1: {
-    text: 'Arbeit ! le soixante-douze vingt-sept est déjà à 1% ! Schnelle !!',
+    text: 'Arbeit ! Le soixante-douze vingt-sept est déjà à 1% ! Schnell !!',
     lang: 'fr-FR',
     speech: [
       { text: 'Arbeit !', lang: 'de-DE' },
-      { text: 'le soixante-douze vingt-sept est déjà à un pour cent !', lang: 'fr-FR' },
-      { text: 'Schnelle !', lang: 'de-DE' },
+      { text: 'Le soixante-douze vingt-sept est déjà à un pour cent !', lang: 'fr-FR' },
+      { text: 'Schnell !!', lang: 'de-DE' },
     ],
   },
   s1: { text: 'On lâche rien !', lang: 'fr-FR' },

@@ -1,6 +1,6 @@
 /**
  * Salles à visiter, en face du LEC (de l'autre côté de la cour) :
- * laboratoire, vestiaires et cantine. Intérieurs éclairés, portes coulissantes
+ * laboratoire, vestiaires et Restaurette. Intérieurs éclairés, portes coulissantes
  * praticables, collisions, panneaux lisibles et quelques interactions légères.
  */
 import {
@@ -55,16 +55,15 @@ function room(id: VisitId, title: string, cx: number, z0: number): VisitRoom {
 }
 
 /**
- * Plan d'implantation : LABO en haut à gauche (sa partie visitable au nord,
- * la réserve d'échantillons accolée au sud la rend haute et étroite), la
- * CAFÉTÉRIA juste dessous, les VESTIAIRES plus bas. Les trois bâtiments sont
+ * Plan d'implantation : LABO en haut à gauche, la
+ * RESTAURETTE juste dessous, les VESTIAIRES plus bas. Les trois bâtiments sont
  * dessinés porte au nord puis tournés d'un quart de tour à droite : l'entrée
  * est côté est, vers l'allée et la Fosse 6000.
  */
 const DESIGN: VisitRoom[] = [
   room('labo', 'LABO', 0, 0),
   room('vestiaires', 'VESTIAIRES', 0, 0),
-  room('cantine', 'CAFÉTÉRIA', 0, 0),
+  room('cantine', 'RESTAURETTE', 0, 0),
 ];
 /** World centre of every building once rotated. */
 const WORLD_CX = -75.1;

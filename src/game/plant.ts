@@ -102,9 +102,8 @@ export function buildWorld(): World {
   fenceRun(batch, col, FENCE.minX, FENCE.minZ, FENCE.minX, FENCE.maxZ);
   fenceRun(batch, col, FENCE.maxX, FENCE.minZ, FENCE.maxX, FENCE.maxZ);
 
-  // lab sample store: the tall narrow block of the sketch is the visitable lab
-  // (visits.ts, north part) plus this closed annex on its south side
-  hall(batch, col, rect('Réserve labo', zones.labo.minX, zones.labo.maxX, zones.labo.maxZ - 12, zones.labo.maxZ), 4.2, 'e');
+  // the visitable lab (visits.ts) stands alone: the unused closed annex that
+  // used to sit against its south side has been removed
 
   // flare stack and tank farm on the free ground west of the pit
   const stack = { x: -40, z: -58, h: 26 };
@@ -126,9 +125,9 @@ export function buildWorld(): World {
   const kit = new Kit();
   signGroup.add(buildUnits(batch, kit, col));
 
-  // building signs, fixed on the facades: LEC (south wall, above the airlock door) and the Fosse pump house
+  // building signs: LEC on its south facade; the Fosse 6000 is a pole sign by the pit
   facadeSign(signGroup, 'LEC', 'Salle de contrôle', SDC_DOORS.s.x, 3.75, zones.sdc.maxZ, 0, 6);
-  fossePumpHouse(batch, col, signGroup);
+  fossePoleSign(batch, col, signGroup);
   for (const pt of lampPoints()) lamp(batch, pt.x, pt.z);
 
   batch.build(group);
@@ -201,60 +200,6 @@ function centerline(batch: Batcher, rect: Rect): void {
   const cz = (rect.minZ + rect.maxZ) / 2;
   if (alongZ) batch.box(mats.lineYellow, cx, 0.09, cz, 0.16, 0.02, (rect.maxZ - rect.minZ) * 0.92, 'none');
   else batch.box(mats.lineYellow, cx, 0.09, cz, (rect.maxX - rect.minX) * 0.92, 0.02, 0.16, 'none');
-}
-
-function hall(batch: Batcher, col: Collision, rect: Rect, height: number, door: 'n' | 's' | 'e' | 'w'): void {
-  const t = 0.42;
-  const doorW = 4.2;
-  const midX = (rect.minX + rect.maxX) / 2;
-  const midZ = (rect.minZ + rect.maxZ) / 2;
-  wall(batch, col, rect.minX, rect.maxX, rect.minZ, rect.minZ + t, height, door === 'n' ? midX : null, doorW);
-  wall(batch, col, rect.minX, rect.maxX, rect.maxZ - t, rect.maxZ, height, door === 's' ? midX : null, doorW);
-  wall(batch, col, rect.minX, rect.minX + t, rect.minZ, rect.maxZ, height, door === 'w' ? midZ : null, doorW, true);
-  wall(batch, col, rect.maxX - t, rect.maxX, rect.minZ, rect.maxZ, height, door === 'e' ? midZ : null, doorW, true);
-  batch.box(
-    mats.steelDark,
-    midX,
-    height + 0.08,
-    midZ,
-    rect.maxX - rect.minX,
-    0.16,
-    rect.maxZ - rect.minZ,
-    'cast',
-  );
-  col.addFloor(rect.minX, rect.maxX, rect.minZ, rect.maxZ, height);
-}
-
-function wall(
-  batch: Batcher,
-  col: Collision,
-  x0: number,
-  x1: number,
-  z0: number,
-  z1: number,
-  height: number,
-  gap: number | null,
-  doorW: number,
-  gapOnZ = false,
-): void {
-  const place = (ax0: number, ax1: number, az0: number, az1: number) => {
-    if (ax1 - ax0 < 0.25 || az1 - az0 < 0.25) return;
-    batch.box(mats.concreteDark, (ax0 + ax1) / 2, height / 2, (az0 + az1) / 2, ax1 - ax0, height, az1 - az0, 'cast');
-    col.addBox(ax0, ax1, 0, height, az0, az1);
-  };
-  if (gap === null) {
-    place(x0, x1, z0, z1);
-    return;
-  }
-  const g0 = gap - doorW / 2;
-  const g1 = gap + doorW / 2;
-  if (gapOnZ) {
-    place(x0, x1, z0, Math.min(z1, g0));
-    place(x0, x1, Math.max(z0, g1), z1);
-  } else {
-    place(x0, Math.min(x1, g0), z0, z1);
-    place(Math.max(x0, g1), x1, z0, z1);
-  }
 }
 
 function tank(
@@ -423,24 +368,25 @@ function facadeSign(parent: Group, title: string, sub: string, x: number, y: num
   parent.add(frame);
 }
 
-/** Small pump house south of the Fosse 6000: carries the Fosse sign on its two long faces. */
-function fossePumpHouse(batch: Batcher, col: Collision, parent: Group): void {
-  const x0 = -7;
-  const x1 = 7;
-  const z0 = -13.8;
-  const z1 = -9.6;
-  const h = 4.4;
-  const cx = (x0 + x1) / 2;
-  const cz = (z0 + z1) / 2;
-  batch.box(mats.concrete, cx, 0.1, cz, x1 - x0 + 0.6, 0.2, z1 - z0 + 0.6, 'receive');
-  batch.box(mats.whitePaint, cx, h / 2, cz, x1 - x0, h, z1 - z0, 'both');
-  batch.box(mats.steelDark, cx, h + 0.1, cz, x1 - x0 + 0.4, 0.2, z1 - z0 + 0.4, 'cast');
-  batch.box(mats.navy, cx, 0.55, cz, x1 - x0 + 0.04, 1.0, z1 - z0 + 0.04, 'none');
-  batch.box(mats.steelDark, cx + 4.2, 1.15, z1 + 0.03, 1.2, 2.1, 0.06, 'none');
-  batch.box(mats.steelDark, cx - 4.2, 1.15, z1 + 0.03, 1.2, 2.1, 0.06, 'none');
-  col.addBox(x0, x1, 0, h + 0.2, z0, z1);
-  facadeSign(parent, 'Fosse 6000', 'Rétention', cx, 3.1, z1, 0, 7.4);
-  facadeSign(parent, 'Fosse 6000', 'Rétention', cx, 3.1, z0, Math.PI, 7.4);
+/** Two-sided "FOSSE 6000" board on twin steel posts, just south of the pit (no building). */
+function fossePoleSign(batch: Batcher, col: Collision, parent: Group): void {
+  const x = 0;
+  const z = zones.pit.maxZ + 2.6;
+  const w = 3.4;
+  const h = 1.05;
+  const y = 2.45;
+  const postH = y + h / 2 + 0.15;
+  for (const dx of [-w / 2 - 0.06, w / 2 + 0.06]) {
+    batch.cyl(mats.steelDark, x + dx, postH / 2, z, 0.08, postH, 6, 'none');
+    col.addCyl(x + dx, z, 0.18, 0, postH);
+  }
+  // steel frame around the board, thin enough that the double-sided face stays readable
+  batch.box(mats.steelDark, x, y + h / 2 + 0.04, z, w + 0.2, 0.08, 0.08, 'none');
+  batch.box(mats.steelDark, x, y - h / 2 - 0.04, z, w + 0.2, 0.08, 0.08, 'none');
+  const mat = labelMaterial('FOSSE 6000', '');
+  const mesh = new Mesh(new PlaneGeometry(w, h), mat);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
 }
 
 function labelMaterial(title: string, sub: string): MeshBasicMaterial {

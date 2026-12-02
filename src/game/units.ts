@@ -291,7 +291,7 @@ function distillation(ctx: Ctx): void {
     tag(ctx, 'EAU', '', x, 2.0, P.z(250) - 0.03, Math.PI, 1.6);
   }
   // north edge: electrical room of the unit (top band of the plan)
-  room(ctx, P, 300, 470, 2, 30, 4.4, 'LOCAL ÉLECTRIQUE 55 A', 's', { title: 'DISTILLATION 55 A', sub: 'Colonnes' });
+  room(ctx, P, 300, 470, 2, 30, 4.4, 'LOCAL ÉLECTRIQUE 55 A', 's', { title: 'DISTILLATION', sub: '' });
   // curbed bays of the bottom row and hatched access lanes
   curb(ctx, P, 324, 414, 348, 424);
   curb(ctx, P, 597, 727, 316, 424);
@@ -301,7 +301,6 @@ function distillation(ctx: Ctx): void {
   hatchZone(ctx, P, 985, 1024, 190, 290);
   hatchZone(ctx, P, 180, 210, 318, 426);
   hatchZone(ctx, P, 725, 750, 318, 410);
-  tag(ctx, '55 A', 'DISTILLATION', P.x(540), 6.2, P.z(193) + 0.7, 0, 4);
 }
 
 // ================================================================ 55 B
@@ -335,7 +334,7 @@ function synthese(ctx: Ctx): void {
   ctx.batch.box(mats.whitePaint, x1 + 0.1, (H1 + H2) / 2 + 0.2, (zr0 + zr1) / 2, 0.12, H2 - H1, zr1 - zr0, 'cast');
   // grating floor at 7 m over the north bay
   ctx.batch.box(mats.steel, (x0 + x1) / 2, H1 + 0.12, (P.z(ys[0]) + P.z(ys[1])) / 2, x1 - x0, 0.08, P.z(ys[1]) - P.z(ys[0]), 'cast');
-  room(ctx, P, 435, 570, 235, 300, 3.6, 'LOCAL ENVIRONNEMENT', 's', { title: 'SYNTHÈSE 55 B', sub: 'Réacteurs, flashs, colonne' });
+  room(ctx, P, 435, 570, 235, 300, 3.6, 'LOCAL ENVIRONNEMENT', 's', { title: 'SYNTHÈSE', sub: '' });
   // upper-left annex: lower steel shed with its own roof and local S5157
   {
     const ax = [60, 160, 250, 345];
@@ -404,7 +403,6 @@ function synthese(ctx: Ctx): void {
   room(ctx, P, 20, 110, 420, 470, 2.8, 'S5120', 'e');
   hatchZone(ctx, P, 0, 42, 229, 361);
   hatchZone(ctx, P, 1326, 1389, 229, 444);
-  tag(ctx, '55 B', 'SYNTHÈSE', P.x(900), 6.2, P.z(229) + 0.2, 0, 4);
 }
 
 // ================================================================ 53 A (mixte 1)
@@ -435,7 +433,7 @@ function mixte1(ctx: Ctx): void {
   }
   ctx.batch.box(mats.whitePaint, (P.x(25) + P.x(335)) / 2, 9.2, (P.z(25) + P.z(160)) / 2, P.x(335) - P.x(25) + 0.5, 0.25, P.z(160) - P.z(25) + 0.5, 'cast');
   room(ctx, P, 290, 335, 40, 110, 3.4, 'M5161', 'w');
-  room(ctx, P, 337, 405, 2, 165, 8, 'LOCAL 53 A', 's', { title: 'MIXTE 1 · 53 A', sub: 'Réacteurs' });
+  room(ctx, P, 337, 405, 2, 165, 8, 'LOCAL 53 A', 's', { title: 'MIXTE', sub: '' });
   // pipe rack on the two axes, pumps under it
   const posts = [20, 75, 135, 205, 265, 330];
   rack(ctx, P, 182, posts, 4.8, 6.6);
@@ -452,7 +450,6 @@ function mixte1(ctx: Ctx): void {
   for (const [px, py] of [[383, 285], [470, 300], [480, 345]] as const) addPump(ctx.kit, P.x(px), P.z(py), 'x');
   extinguisher(ctx, P.x(60), P.z(178));
   extinguisher(ctx, P.x(340), P.z(178));
-  tag(ctx, 'MIXTE 1', '53 A · réacteurs', P.x(180), 5.6, P.z(182) - 0.7, Math.PI, 3.4);
 }
 
 // ================================================================ 53 ST (mixte 2)
@@ -532,7 +529,7 @@ function mixte2(ctx: Ctx): void {
   }
   tag(ctx, '53ST01', '', P.x(415), 2.4, P.z(300) + 0.02, 0, 1.6);
   tag(ctx, '53ST02', '', P.x(890), 2.4, P.z(172) - 0.02, Math.PI, 1.6);
-  room(ctx, P, 120, 330, 2, 56, 4.4, 'LOCAL 53 ST', 'n', { title: 'MIXTE 2 · 53 ST', sub: 'Mélangeurs-décanteurs' });
+  room(ctx, P, 120, 330, 2, 56, 4.4, 'LOCAL 53 ST', 'n', { title: 'MIXTE', sub: '' });
 }
 
 export function buildUnits(batch: Batcher, kit: Kit, col: Collision): Group {
