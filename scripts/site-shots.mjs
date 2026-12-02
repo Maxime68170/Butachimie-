@@ -64,7 +64,8 @@ try {
   await ground('55A-sol-allee', 92, -11, -Math.PI / 2 - 0.2, 0.12, 5);
   await ground('55B-sol', 60, -28, Math.PI - 0.3, 0.18, 6);
   await ground('mixtes-sol', 44, 41, Math.PI + 0.4, 0.2, 7);
-  await ground('fosse-sol', 0, -10, Math.PI, 0.3, 7);
+  await ground('fosse-sol', 0, -15.2, Math.PI, 0.62, 6);
+  await ground('fosse-plongee', 8.2, -34, -Math.PI / 2, 0.85, 4.5);
   await ground('entree-sol', -38, 84, Math.PI + 0.2, 0.2, 7);
   await ground('lec-parking-sol', -30, 47, Math.PI - 0.5, 0.2, 7);
   await ground('labo-cafeteria-sol', -63, -6, -0.6 + Math.PI, 0.2, 7);

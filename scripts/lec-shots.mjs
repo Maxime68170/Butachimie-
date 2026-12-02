@@ -22,6 +22,14 @@ const open = async (extra) => {
   await page.waitForFunction(() => window.__nordchim?.ready === true, { timeout: 180000 });
   await page.$eval('#mode-free', (b) => b.click());
   await wait(2500);
+  await page.evaluate(() => {
+    const canvas = document.querySelector('canvas');
+    const keep = new Set();
+    for (let n = canvas; n; n = n.parentElement) keep.add(n);
+    for (const el of document.body.querySelectorAll('*')) {
+      if (!keep.has(el) && !el.closest('canvas') && [...keep].some((k) => k.contains(el)) && !el.contains(canvas)) el.style.visibility = 'hidden';
+    }
+  });
   return page;
 };
 try {

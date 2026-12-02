@@ -264,6 +264,7 @@ function tank(
 
 function buildPit(batch: Batcher, col: Collision, rect: Rect): void {
   const depth = PIT_DEPTH;
+  const waterY = -1.15;
   batch.box(
     mats.concreteDark,
     (rect.minX + rect.maxX) / 2,
@@ -274,14 +275,16 @@ function buildPit(batch: Batcher, col: Collision, rect: Rect): void {
     rect.maxZ - rect.minZ - 1,
     'receive',
   );
+  // filled with water almost up to the rim (rétention profonde remplie d'eau);
+  // the surface is a thin transparent slab, the deep walls and floor stay visible underneath
   batch.box(
     mats.water,
     (rect.minX + rect.maxX) / 2,
-    -depth + 0.7,
+    waterY,
     (rect.minZ + rect.maxZ) / 2,
-    rect.maxX - rect.minX - 2.4,
-    0.2,
-    rect.maxZ - rect.minZ - 2.4,
+    rect.maxX - rect.minX - 1.9,
+    0.35,
+    rect.maxZ - rect.minZ - 1.9,
     'none',
   );
   const t = 0.8;
