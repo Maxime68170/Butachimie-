@@ -489,7 +489,12 @@ function placard(name: string): CanvasTexture {
     ctx.fillRect(0, 0, 10, 64);
     ctx.fillRect(0, 58, 512, 6);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 38px "Barlow Condensed", "Arial Narrow", sans-serif';
+    let px = 38;
+    ctx.font = `700 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    while (ctx.measureText(name).width > 460 && px > 20) {
+      px -= 2;
+      ctx.font = `700 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    }
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(name, 28, 31);
@@ -538,6 +543,8 @@ export type ControlRoom = {
     coffee: { x: number; z: number };
     sleeper: { x: number; z: number };
     operators: Array<{ x: number; z: number }>;
+    /** The two office occupants (AMQ, RESPONSABLE FABRICATION) who shout "T'es viré !". */
+    bosses: Array<{ x: number; z: number; turn: (px: number, pz: number) => void }>;
   };
 };
 
@@ -661,7 +668,12 @@ function plaqueTexture(lines: string[]): CanvasTexture {
     ctx.fillStyle = '#001489';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.font = '700 46px "Barlow Condensed", "Arial Narrow", sans-serif';
+    let px = 46;
+    ctx.font = `700 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    while (ctx.measureText(lines[0]).width > 450 && px > 20) {
+      px -= 2;
+      ctx.font = `700 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    }
     ctx.fillText(lines[0], 40, lines.length > 1 ? 44 : 64);
     if (lines[1]) {
       ctx.fillStyle = '#3c4652';
@@ -734,10 +746,10 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
 
   // ===== north band: four chiefs' offices, lobbies in the corners, corridor
   const offices = [
-    { title: "CHEF DE QUART", sub: 'Bureau 1', door: [8.75, 9.85], side: 'w' as const },
-    { title: "CHEF D'INSTALLATION", sub: 'Bureau 2', door: [10.85, 11.95], side: null },
-    { title: 'INGÉNIEUR PROCÉDÉ', sub: 'Bureau 3', door: [W - 11.95, W - 10.85], side: null },
-    { title: 'RESPONSABLE LEC', sub: 'Bureau 4', door: [W - 9.85, W - 8.75], side: 'e' as const },
+    { title: 'CHEF DE QUART HCN', sub: 'Bureau 1', door: [8.75, 9.85], side: 'w' as const },
+    { title: 'CHEF DE QUART ADN', sub: 'Bureau 2', door: [10.85, 11.95], side: null },
+    { title: 'AMQ', sub: 'Bureau 3', door: [W - 11.95, W - 10.85], side: null },
+    { title: 'RESPONSABLE FABRICATION', sub: 'Bureau 4', door: [W - 9.85, W - 8.75], side: 'e' as const },
   ];
   // office front (corridor side): glazed, one door per office, leaves open inside
   partition(
@@ -891,6 +903,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   // ===== two mirrored halves: curved screen walls and the operators' table
   /** Curved screen wall: bays of large screens on a console, facing the centre. a = angle from +z (south). */
   const screenArc = (cx: number, cz: number, r: number, a0: number, a1: number, bays: number, kindBase: number) => {
+    const faces: Array<{ x: number; z: number }> = [];
     const step = (a1 - a0) / bays;
     const chord = 2 * r * Math.sin(Math.abs(step) / 2);
     for (let i = 0; i < bays; i++) {
@@ -908,6 +921,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
       // two stacked screens per bay
       batch.box(m.bezel, back.x, 1.9, back.z, chord - 0.02, 1.72, 0.12, 'none', yaw);
       const face = at(r + 0.155);
+      faces.push(face);
       const sw = chord - 0.14;
       screenLists[(kindBase + i) % 4].push(mat4(face.x, 1.5, face.z, yaw + Math.PI, sw, 0.72, 1));
       screenLists[(kindBase + i + 2) % 4].push(mat4(face.x, 2.3, face.z, yaw + Math.PI, sw, 0.72, 1));
@@ -924,6 +938,22 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     }
     // round planters at both ends, as the small circles of the plan
     for (const ea of [a0 - step * 0.45, a1 + step * 0.45]) plant(X(cx + Math.sin(ea) * (r - 0.1)), Z(cz + Math.cos(ea) * (r - 0.1)));
+    return faces;
+  };
+  /** Yaw that looks at the screen bay of `faces` the closest to straight ahead (within 70 degrees of `ahead`). */
+  const lookAtScreens = (px: number, pz: number, ahead: number, faces: Array<{ x: number; z: number }>) => {
+    let best = ahead;
+    let bestD = Infinity;
+    for (const f of faces) {
+      const yaw = Math.atan2(f.x - px, f.z - pz);
+      const off = Math.abs(Math.atan2(Math.sin(yaw - ahead), Math.cos(yaw - ahead)));
+      const d = Math.hypot(f.x - px, f.z - pz);
+      if (off < 1.2 && d < bestD) {
+        bestD = d;
+        best = yaw;
+      }
+    }
+    return best;
   };
 
   const deg = Math.PI / 180;
@@ -938,9 +968,9 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     // top arc: centre (8.94, 16.85), r 4.22, from west round the north to east
     const topA0 = ha(96 * deg);
     const topA1 = ha(264 * deg);
-    screenArc(hx(8.94), 16.85, 4.22, topA0, topA1, 7, half.kinds);
+    const topFaces = screenArc(hx(8.94), 16.85, 4.22, topA0, topA1, 7, half.kinds);
     // bottom arc: centre (7.71, 20.68), r 5.9, from west-north-west round the south to east
-    screenArc(hx(7.71), 20.68, 5.9, ha(-114 * deg), ha(83 * deg), 10, half.kinds + 1);
+    const botFaces = screenArc(hx(7.71), 20.68, 5.9, ha(-114 * deg), ha(83 * deg), 10, half.kinds + 1);
     // the operators' table in the middle (rounded oblong, 4.3 x 1.4 m)
     const tx = hx(8.38);
     const tz = 19.6;
@@ -957,10 +987,12 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     col.addCyl(X(tx - 1.45), Z(tz), 0.7, 0, 0.9);
     col.addCyl(X(tx + 1.45), Z(tz), 0.7, 0, 0.9);
     // chairs: north side faces the top screens, south side the bottom screens
-    for (const [side, yaw] of [[-1, Math.PI], [1, 0]] as const) {
+    for (const [side, ahead] of [[-1, Math.PI], [1, 0]] as const) {
       for (const k of [-1.1, 0, 1.1]) {
         const cx = X(tx + k);
         const cz = Z(tz + side * 1.25);
+        // each seat looks at the nearest bay of its screen arc, not at the room centre
+        const yaw = lookAtScreens(cx, cz, ahead, side < 0 ? topFaces : botFaces);
         chair(cx, cz, yaw, undefined, false);
         col.addCyl(cx, cz, 0.26, 0, 1.2);
         seats.push({ x: cx, z: cz, yaw });
@@ -1029,11 +1061,13 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   const chiefCloth = new MeshStandardMaterial({ color: 0x2e3440, roughness: 0.7 });
   let sleeper: Character | null = null;
   const people: Character[] = [];
-  const spots: ControlRoom['spots'] = { coffee, sleeper: { x: 0, z: 0 }, operators: [] };
+  const spots: ControlRoom['spots'] = { coffee, sleeper: { x: 0, z: 0 }, operators: [], bosses: [] };
   // seats: 0-2 north / 3-5 south of the west table, 6-8 / 9-11 of the east table
   const picks = [0, 2, 4, 7, 9, 11];
-  const sitters: Array<{ x: number; z: number; yaw: number; chief?: boolean }> = picks.map((i) => seats[i]);
+  const sitters: Array<{ x: number; z: number; yaw: number; chief?: boolean; boss?: boolean }> = picks.map((i) => seats[i]);
   sitters.push({ x: X((OFF_X[0] + OFF_X[1]) / 2), z: Z(2.75 - 0.95), yaw: 0, chief: true });
+  // AMQ (office 3) and RESPONSABLE FABRICATION (office 4): seated behind their desks, facing the door
+  for (const oi of [2, 3]) sitters.push({ x: X((OFF_X[oi] + OFF_X[oi + 1]) / 2), z: Z(2.75 - 0.95), yaw: 0, chief: true, boss: true });
   sitters.forEach((seat, i) => {
     const person = createCharacter({
       simple: true,
@@ -1055,7 +1089,20 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     });
     object.add(person.root);
     people.push(person);
-    spots.operators.push({ x: person.root.position.x, z: person.root.position.z });
+    if (seat.boss) {
+      const bx = person.root.position.x;
+      const bz = person.root.position.z;
+      spots.bosses.push({
+        x: bx,
+        z: bz,
+        turn: (px, pz) => {
+          const to = Math.atan2(px - bx, pz - bz);
+          person.setYaw(Math.max(-1.1, Math.min(1.1, to)));
+        },
+      });
+    } else {
+      spots.operators.push({ x: person.root.position.x, z: person.root.position.z });
+    }
     if (i === 3) {
       // this one fell asleep in front of the screens: head and back slumped, never re-animated
       spots.sleeper = { x: person.root.position.x, z: person.root.position.z };

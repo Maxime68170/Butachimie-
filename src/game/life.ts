@@ -32,6 +32,8 @@ export type LifeSpots = {
   coffee: Pt;
   sleeper: Pt;
   operators: Pt[];
+  /** AMQ and RESPONSABLE FABRICATION, seated in their offices. */
+  bosses: Array<Pt & { turn: (px: number, pz: number) => void }>;
 };
 
 export type LifeCtx = {
@@ -104,7 +106,6 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
   let fgx = 0;
   let fgz = 0;
   let fpath: Pt[] = [];
-  let fvoice = 0;
   const fpos: Pt = { ...home };
 
   function foremanGo(path: Pt[]): void {
@@ -138,7 +139,6 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
     fgx = col.x - 2.35;
     fgz = col.z + 1.5;
     foremanGo([{ x: col.x - 2.35, z: col.z - 0.5 }, { x: fgx, z: fgz }]);
-    fvoice = Math.floor(Math.random() * 3);
     void px;
     void pz;
   }
@@ -159,17 +159,12 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
         fstate = 'shout';
         ft = 0;
         foremanFx.emote('rage');
-        const id = (['g1', 'g2', 'g3'] as const)[fvoice % 3];
-        say(ctx, 'foreman', id, fpos, 2.15);
+        say(ctx, 'foreman', 'g1', fpos, 2.15);
       }
     } else if (fstate === 'shout') {
       foreman.setYaw(Math.atan2(p.x - fpos.x, p.z - fpos.z));
       foreman.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });
-      if (ft > 2.4 && ft - dt <= 2.4) {
-        const id = (['g2', 'g3', 'g1'] as const)[fvoice % 3];
-        say(ctx, 'foreman', id, fpos, 2.15);
-      }
-      if (ft > 5) {
+      if (ft > 5.6) {
         fstate = 'back';
         ft = 0;
         foremanFx.emote(null);
@@ -313,6 +308,14 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
           break;
         }
       }
+      // the two bosses in their offices: "T'es viré !" when someone walks in
+      spots.bosses.forEach((boss, bi) => {
+        const near = dist(boss, p.x, p.z) < 4.6;
+        if (near) boss.turn(p.x, p.z);
+        if (near && !p.briefing && ready('boss' + bi, clock, 9)) {
+          window.setTimeout(() => say(ctx, 'boss' + bi, 'v1', boss, 1.55), 350);
+        }
+      });
       // cat
       const catNear = Math.hypot(spots.gate.x - p.x, catLane - p.z) < 26;
       if (catT < 0 && catNear && clock > 6 && ready('cat', clock, 50)) {

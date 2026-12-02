@@ -7,21 +7,29 @@
 
 export type VoiceId =
   | 'l1' | 'l2' | 'l3'
-  | 'g1' | 'g2' | 'g3'
+  | 'g1'
   | 's1' | 's2' | 's3'
   | 'b1' | 'b2'
   | 'o1' | 'o2' | 'o3'
+  | 'v1'
   | 'c1' | 'c2'
   | 'e1' | 'e2' | 'e3' | 'e4' | 'e5';
 
 /** Text of every clip: bubble text and speechSynthesis fallback. */
-export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE' }> = {
+export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; speech?: Array<{ text: string; lang: 'fr-FR' | 'de-DE' }> }> = {
   l1: { text: 'Suce mes boules', lang: 'fr-FR' },
   l2: { text: 'N\'arrête !', lang: 'fr-FR' },
   l3: { text: 'Ah j\'aime bien rigoler là', lang: 'fr-FR' },
-  g1: { text: 'Hey ! Was machst du hier ?!', lang: 'de-DE' },
-  g2: { text: 'Raus hier, sofort !', lang: 'de-DE' },
-  g3: { text: 'Das ist verboten ! Weg da !', lang: 'de-DE' },
+  // the hidden German foreman: French sentence between two German words
+  g1: {
+    text: 'Arbeit ! le soixante-douze vingt-sept est déjà à 1% ! Schnelle !!',
+    lang: 'fr-FR',
+    speech: [
+      { text: 'Arbeit !', lang: 'de-DE' },
+      { text: 'le soixante-douze vingt-sept est déjà à un pour cent !', lang: 'fr-FR' },
+      { text: 'Schnelle !', lang: 'de-DE' },
+    ],
+  },
   s1: { text: 'On lâche rien !', lang: 'fr-FR' },
   s2: { text: 'CGT ! CGT ! On est là !', lang: 'fr-FR' },
   s3: { text: 'Tous ensemble, tous ensemble !', lang: 'fr-FR' },
@@ -30,6 +38,7 @@ export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE' }> 
   o1: { text: 'Alerte HCN ! Il faut trouver les dix vannes !', lang: 'fr-FR' },
   o2: { text: 'Ça chauffe côté synthèse, dépêche-toi !', lang: 'fr-FR' },
   o3: { text: 'Cinq minutes, pas une de plus !', lang: 'fr-FR' },
+  v1: { text: 'T\'es viré !', lang: 'fr-FR' },
   c1: { text: 'Un petit café ? Ça va réveiller tout le monde !', lang: 'fr-FR' },
   c2: { text: 'Bonjour ! Je suis la machine à café. Je ne fais pas que du bruit.', lang: 'fr-FR' },
   e1: { text: 'Bonjour tout le monde !', lang: 'fr-FR' },
@@ -332,10 +341,12 @@ export function createAudio(): AudioBus {
 
   function speak(id: VoiceId, gain: number): void {
     if (mute || typeof speechSynthesis === 'undefined' || gain < 0.05) return;
-    const u = new SpeechSynthesisUtterance(VOICES[id].text);
-    u.lang = VOICES[id].lang;
-    u.volume = Math.min(1, gain);
-    speechSynthesis.speak(u);
+    for (const part of VOICES[id].speech ?? [{ text: VOICES[id].text, lang: VOICES[id].lang }]) {
+      const u = new SpeechSynthesisUtterance(part.text);
+      u.lang = part.lang;
+      u.volume = Math.min(1, gain);
+      speechSynthesis.speak(u);
+    }
   }
 
   return {

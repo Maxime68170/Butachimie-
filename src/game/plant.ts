@@ -49,6 +49,7 @@ export type World = {
     coffee: { x: number; z: number };
     sleeper: { x: number; z: number };
     operators: Array<{ x: number; z: number }>;
+    bosses: Array<{ x: number; z: number; turn: (px: number, pz: number) => void }>;
   };
   update: (dt: number, night: number) => void;
   simulate: (dt: number, px: number, pz: number) => void;
@@ -153,6 +154,7 @@ export function buildWorld(): World {
       coffee: sdc.spots.coffee,
       sleeper: sdc.spots.sleeper,
       operators: sdc.spots.operators,
+      bosses: sdc.spots.bosses,
     },
     spots: {
       spawn,
