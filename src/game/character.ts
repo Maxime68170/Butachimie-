@@ -37,6 +37,8 @@ export type AnimState = {
   grounded: boolean;
   vy: number;
   running: boolean;
+  /** Seated in a car. */
+  sit?: boolean;
 };
 
 const WALK_SPEED = 6.2;
@@ -373,7 +375,7 @@ export function createCharacter(style: PersonStyle = {}): Character {
       yaw.rotation.y = next;
     },
     update(state: AnimState) {
-      const mode = forced ?? (!state.grounded ? 'jump' : state.speed < 0.45 ? 'idle' : state.running ? 'run' : 'walk');
+      const mode = forced ?? (state.sit ? 'sit' : !state.grounded ? 'jump' : state.speed < 0.45 ? 'idle' : state.running ? 'run' : 'walk');
       fadeTo(mode);
       if (mode === 'walk') current.timeScale = Math.max(0.65, state.speed / WALK_SPEED);
       else if (mode === 'run') current.timeScale = Math.max(0.75, state.speed / RUN_SPEED);

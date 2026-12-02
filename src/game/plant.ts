@@ -72,9 +72,15 @@ export function buildWorld(): World {
   }));
 
   for (const pad of pads) {
-    slab(batch, mats.concrete, pad, 0.18, 0.1, 'receive');
+    slab(batch, mats.asphaltWorn, pad, 0.18, 0.1, 'receive');
     col.addFloor(pad.minX, pad.maxX, pad.minZ, pad.maxZ, 0.19);
   }
+  // parking bays west of the LEC: white lines between the three cars
+  for (let k = 0; k < 4; k++) {
+    const lz = zones.sdc.minZ + 1.75 + k * 3.7;
+    batch.box(mats.lineWhite, -55, 0.2, lz, 6.4, 0.012, 0.12, 'none');
+  }
+  batch.box(mats.lineWhite, -51.8, 0.2, zones.sdc.minZ + 7.3, 0.12, 0.012, 11.1, 'none');
   for (const road of roads) {
     slab(batch, mats.asphalt, road, 0.08, 0.05, 'receive');
     col.addFloor(road.minX, road.maxX, road.minZ, road.maxZ, 0.09);
@@ -111,7 +117,7 @@ export function buildWorld(): World {
     col.addCyl(stack.x + Math.cos(a) * 2.8, stack.z + Math.sin(a) * 2.8, 0.3, 0, 3);
   }
   col.addCyl(stack.x, stack.z, 1.4, 0, stack.h);
-  slab(batch, mats.concrete, rect('Parc bacs', -54, -26, -50, -34), 0.18, 0.1, 'receive');
+  slab(batch, mats.asphaltWorn, rect('Parc bacs', -54, -26, -50, -34), 0.18, 0.1, 'receive');
   col.addFloor(-54, -26, -50, -34, 0.19);
   tank(batch, col, -47, -42, 4.2, 7.5, mats.tank);
   tank(batch, col, -34, -42, 4.2, 7.5, mats.tankBlue);

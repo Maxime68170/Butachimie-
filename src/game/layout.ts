@@ -75,7 +75,7 @@ export const pads: Rect[] = [
   rect('Dalle fosse sud', -14, 14, -17.6, -14),
   rect('Dalle fosse ouest', -14, -9.9, -50.4, -17.6),
   rect('Dalle fosse est', 9.9, 14, -50.4, -17.6),
-  rect('Parking LEC', -53, -14, 36.6, 44),
+  rect('Parking LEC', -59.8, -50.4, 6.4, 22),
   rect('Abords LEC', -53, -14, 2, 6),
 ];
 
@@ -174,9 +174,6 @@ export const signs: SignDef[] = [
   sign('Distillation 55 A', 'Colonnes', 63, 5.6, 0, 16, 3.2, 8),
   sign('Mixte 1', '53 A · Réacteurs', 43.7, 37.4, 0, 10, 2.6, 5.2),
   sign('Mixte 2', '53 ST · Mélangeurs-décanteurs', 78.7, 37.4, 0, 14, 2.6, 5.2),
-  sign('Rue 108', '', 66, -24.8, 0, 8, 2, 3.3),
-  sign('Avenue centrale', '', 18.6, 20, Math.PI / 2, 9, 2, 3.3),
-  sign('Labo', 'Cafétéria · Vestiaires', -59.2, -40, -Math.PI / 2, 9, 2.2, 3.3),
 ];
 
 /** START : dehors, au sud de l'entrée, un peu à gauche. */

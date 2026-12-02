@@ -34,6 +34,7 @@ export const mats = {
   concrete: standard(0x9aa1a8, 0.92, 0.02),
   concreteDark: standard(0x7d868e, 0.94, 0.02),
   asphalt: standard(0x3a3f46, 0.96, 0.02),
+  asphaltWorn: standard(0x565b62, 0.95, 0.02),
   lineWhite: standard(0xe7e8ea, 0.55, 0.02),
   lineYellow: standard(0xfaca30, 0.48, 0.05),
   steel: standard(0xb7c0c7, 0.36, 0.62),
@@ -73,7 +74,7 @@ export const mats = {
     emissive: 0x062830,
     emissiveIntensity: 0.35,
   }),
-  terrain: new MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0 }),
+  terrain: new MeshStandardMaterial({ vertexColors: true, color: 0x3a3f46, roughness: 0.96, metalness: 0 }),
 };
 
 export const lampMat = new MeshBasicMaterial({ color: 0x8a7560 });

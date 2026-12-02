@@ -32,11 +32,11 @@ export const SEATS = [
   { x: 0.42, z: -0.72 },
   { x: -0.42, z: -0.72 },
 ];
-/** Parked in front of the LEC (south side), either side of its airlock. */
+/** Parked west of the LEC, at its north end: three cars in a row, noses to the west lane. */
 export const PARKING = [
-  { x: zones.sdc.minX + 7.3, z: zones.sdc.maxZ + 5.7, yaw: Math.PI + 0.07 },
-  { x: zones.sdc.minX + 11.8, z: zones.sdc.maxZ + 6.1, yaw: Math.PI - 0.05 },
-  { x: zones.sdc.minX + 25.5, z: zones.sdc.maxZ + 5.8, yaw: Math.PI + 0.03 },
+  { x: zones.sdc.minX - 4.9, z: zones.sdc.minZ + 3.6, yaw: -Math.PI / 2 },
+  { x: zones.sdc.minX - 4.9, z: zones.sdc.minZ + 7.3, yaw: -Math.PI / 2 },
+  { x: zones.sdc.minX - 4.9, z: zones.sdc.minZ + 11.0, yaw: -Math.PI / 2 },
 ];
 const COLORS = [0xf1f3f4, 0xf2c300, 0x0b1c9a];
 const MAX_FWD = 13.5;

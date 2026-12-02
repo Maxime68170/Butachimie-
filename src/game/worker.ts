@@ -94,6 +94,45 @@ function jumpFrom(idle: AnimationClip): AnimationClip {
   return jump;
 }
 
+/** Seated in a car seat: thighs forward, knees bent, hands on the wheel, hips lowered. */
+function sitFrom(idle: AnimationClip): AnimationClip {
+  const sit = idle.clone();
+  sit.name = 'sit';
+  const offsets: Record<string, [number, number, number]> = {
+    LeftArm: [-0.75, 0, 0.1],
+    RightArm: [-0.75, 0, -0.1],
+    LeftForeArm: [-0.5, 0, 0],
+    RightForeArm: [-0.5, 0, 0],
+    LeftUpLeg: [-1.5, 0, 0.05],
+    RightUpLeg: [-1.5, 0, -0.05],
+    LeftLeg: [1.55, 0, 0],
+    RightLeg: [1.55, 0, 0],
+    LeftFoot: [-0.1, 0, 0],
+    RightFoot: [-0.1, 0, 0],
+  };
+  for (const track of sit.tracks) {
+    const short = track.name.split('.')[0].split('/').pop() ?? '';
+    const bone = short.replace(/^mixamorig/, '');
+    if (track.name.endsWith('.position') && bone === 'Hips') {
+      for (let i = 1; i < track.values.length; i += 3) track.values[i] *= 0.54;
+      continue;
+    }
+    if (!track.name.endsWith('.quaternion')) continue;
+    const euler = offsets[bone];
+    if (!euler) continue;
+    const extra = new Quaternion().setFromEuler(new Euler(euler[0], euler[1], euler[2]));
+    const values = track.values;
+    for (let i = 0; i < values.length; i += 4) {
+      const q = new Quaternion(values[i], values[i + 1], values[i + 2], values[i + 3]).multiply(extra);
+      values[i] = q.x;
+      values[i + 1] = q.y;
+      values[i + 2] = q.z;
+      values[i + 3] = q.w;
+    }
+  }
+  return sit;
+}
+
 function findBone(root: Object3D, short: string): Object3D | null {
   return root.getObjectByName(short) ?? root.getObjectByName(`mixamorig${short}`) ?? null;
 }
@@ -447,8 +486,9 @@ export async function loadWorker(): Promise<void> {
     run ? rename(run, 'run') : null,
   ].filter((clip): clip is AnimationClip => Boolean(clip));
   const jump = idle ? jumpFrom(idle) : null;
+  const sit = idle ? sitFrom(idle) : null;
   template = body.scene;
-  clips = jump ? [...named, jump] : named;
+  clips = [...named, ...(jump ? [jump] : []), ...(sit ? [sit] : [])];
 }
 
 export function createRiggedWorker(): Character {
@@ -486,7 +526,7 @@ export function createRiggedWorker(): Character {
       yaw.rotation.y = next;
     },
     update(state) {
-      const mode = !state.grounded ? 'jump' : state.speed < 0.45 ? 'idle' : state.running ? 'run' : 'walk';
+      const mode = state.sit ? 'sit' : !state.grounded ? 'jump' : state.speed < 0.45 ? 'idle' : state.running ? 'run' : 'walk';
       fadeTo(mode);
       if (current) {
         if (mode === 'walk') current.timeScale = Math.max(0.75, state.speed / WALK_SPEED);

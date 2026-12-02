@@ -36,7 +36,7 @@ function prep(mat: MeshStandardMaterial, set: Set, uvScale: number, metalness: n
 }
 
 export async function loadSurfaces(): Promise<void> {
-  const [asphalt, concrete, grass, paint, rust, galv] = await Promise.all(
+  const [asphalt, concrete, , paint, rust, galv] = await Promise.all(
     (['asphalt', 'concrete', 'grass', 'paint', 'rust', 'galv'] as const).map(async (name) => ({
       color: await load(`/textures/${name}_color.jpg`, true),
       normal: await load(`/textures/${name}_normal.jpg`, false),
@@ -49,7 +49,9 @@ export async function loadSurfaces(): Promise<void> {
   prep(mats.concreteDark, concrete, 0.28, 0.02, 0.16, 0xb7bdc4);
   prep(mats.gravel, concrete, 0.34, 0.03, 0.12, 0xc2b6a4);
   prep(mats.rock, concrete, 0.22, 0.04, 0.12, 0xa79d90);
-  prep(mats.terrain, grass, 0, 0, 0.15);
+  // dark asphalt everywhere on the ground (Maxime), the pads a little lighter
+  prep(mats.asphaltWorn, asphalt, 0.42, 0.04, 0.2, 0xb4bac2);
+  prep(mats.terrain, asphalt, 0, 0, 0.2);
   mats.terrain.color.setHex(0xffffff);
   prep(mats.steel, galv, 0.7, 0.9, 1.05, 0xe4ebf2);
   prep(mats.steelDark, galv, 0.45, 0.62, 0.55, 0x6a737c, false);
@@ -70,7 +72,7 @@ export async function loadSurfaces(): Promise<void> {
   mats.wet.metalness = 0.7;
   mats.wet.opacity = 0.42;
   // Roughness maps are linear. Mark them so three does not gamma-decode them.
-  for (const set of [asphalt, concrete, grass, paint, rust, galv]) {
+  for (const set of [asphalt, concrete, paint, rust, galv]) {
     set.rough.colorSpace = LinearSRGBColorSpace;
     set.normal.colorSpace = NoColorSpace;
   }

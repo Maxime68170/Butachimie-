@@ -133,7 +133,7 @@ export function createRemotes(scene: Scene): Remotes {
           remote.root.visible = true;
           remote.root.position.set(seat.x, seat.y, seat.z);
           remote.setYaw(seat.yaw);
-          remote.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });
+          remote.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false, sit: true });
           remote.shown = { id: remote.id, name: remote.name, x: seat.x, y: seat.y, z: seat.z, yaw: seat.yaw, anim: 'idle' };
           continue;
         }

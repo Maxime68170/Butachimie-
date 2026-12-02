@@ -982,10 +982,12 @@ export class Game {
         });
       }
       this.soundFrame(dt);
+      const seated = this.playing && this.localCar >= 0;
       this.character.update({
         dt,
-        speed: this.playing ? this.player.speed : 0,
-        moving: this.playing && this.player.speed > 0.2,
+        sit: seated,
+        speed: this.playing && !seated ? this.player.speed : 0,
+        moving: this.playing && !seated && this.player.speed > 0.2,
         grounded: true,
         vy: this.playing ? this.player.vy : 0,
         running: this.playing && this.player.running,

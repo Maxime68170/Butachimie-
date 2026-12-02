@@ -359,6 +359,8 @@ function props(batch: Batcher, col: Collision): void {
   bike(-30, 18);
 }
 
+const STREET_SIGNS = false;
+
 function placeSigns(batch: Batcher, signs: SignTextures): void {
   const extra = {
     stop: board((ctx, w, h) => {
@@ -397,7 +399,8 @@ function placeSigns(batch: Batcher, signs: SignTextures): void {
       ctx.fill();
     }),
   };
-  const posts: Array<[CanvasTexture, number, number, number, number, number, number]> = [
+  // Maxime: no street signs on the site (stop, speed, crossings, direction boards...)
+  const posts: Array<[CanvasTexture, number, number, number, number, number, number]> = !STREET_SIGNS ? [] : [
     [extra.stop, -6.8, 2.15, 16, -0.4, 0.72, 0.72],
     [extra.stop, 6.8, 2.15, 0, 2.6, 0.72, 0.72],
     [extra.stop, -6.8, 2.15, -86, 0.6, 0.72, 0.72],
