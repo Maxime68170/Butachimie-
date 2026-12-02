@@ -82,6 +82,8 @@ export type DebugAPI = {
   frame: (pitch: number, look: number, dist: number) => void;
   overview: (x: number | null, z?: number, height?: number, fov?: number) => void;
   /** Flood-fill walkable ground from a point; distance from each valve to the nearest reachable cell. */
+  valvePositions: () => Array<{ id: string; x: number; z: number }>;
+  blockedHere: () => boolean;
   reach: (x: number, z: number) => { cells: number; valves: Array<{ id: string; d: number }>; spots: Record<string, boolean> };
   setMenuYaw: (yaw: number) => void;
   dismiss: () => void;
@@ -378,6 +380,8 @@ export class Game {
           this.camera.near = x !== null ? Math.max(0.08, height - 80) : 0.08;
           this.camera.updateProjectionMatrix();
         },
+        valvePositions: () => this.world.checkpoints.defs.map((d) => ({ id: d.id, x: d.x, z: d.z })),
+        blockedHere: () => this.world.collision.blocked(this.player.x, this.player.z, this.player.y),
         reach: (sx: number, sz: number) => {
           const col = this.world.collision;
           const S = 0.4;
