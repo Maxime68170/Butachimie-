@@ -32,11 +32,18 @@ import {
 import { createScreens } from './sdcscreens';
 
 /**
- * LEC 514 (internally "sdc" in layout.ts), the plant control room.
- * One building, exactly four entrances (north, south, east, west), one in the
- * middle of each side. Inside: four operating posts facing video walls, rows of
- * consoles with three screens each, swivel chairs, and a round supervisor table
- * where the two walking aisles cross.
+ * LEC 514 (internally "sdc" in layout.ts), the plant control room, rebuilt from
+ * the detailed plan "L.E.C. 3IR" (plans/lec-plan.png). North at the top:
+ * - a row of four chiefs' offices along the north wall, entrance lobbies in
+ *   the two north corners, a corridor below the offices;
+ * - the control hall, split in two mirrored halves by a glazed partition with
+ *   swing doors. Each half: two curved screen walls (one arc at the top, a
+ *   larger one at the bottom) and, in the middle, the operators' table where
+ *   the NPCs sit facing the screens;
+ * - a triangular glazed airlock in the middle of the south wall.
+ * Four usable entrances: north (north-west lobby), west and east (corridor
+ * ends), south (airlock). Plan pixels are mapped to metres with
+ * lx = (px - 8) * 33 / 382 and lz = (py - 8) * 30.6 / 327.
  */
 
 const R = zones.sdc;
@@ -46,12 +53,29 @@ const T = 0.42;
 const H = 4.9;
 const CEIL = 4.15;
 const FLOOR_Y = 0.2;
-const DOOR_W = 3.2;
 const DOOR_H = 3.0;
 const HX = (R.maxX - R.minX) / 2 - T;
 const HZ = (R.maxZ - R.minZ) / 2 - T;
+/** Building size and plan helpers (metres from the north-west outer corner). */
+const W = R.maxX - R.minX;
+const D = R.maxZ - R.minZ;
+const LX = (x: number) => R.minX + x;
+const LZ = (z: number) => R.minZ + z;
+const MID = W / 2;
+/** South face of the offices, corridor/hall wall, end of the central partition. */
+const OFF_Z = 7.6;
+const HALL_Z = 11.3;
+const PART_END = 24.8;
+const OFF_X = [4.5, 10.4, MID, W - 10.4, W - 4.5];
 
 export type DoorId = 'n' | 's' | 'e' | 'w';
+
+const DOOR_SPEC: Record<DoorId, { s: number; w: number }> = {
+  n: { s: LX(2.45), w: 2.3 },
+  s: { s: CX, w: 3.0 },
+  w: { s: LZ(8.9), w: 2.6 },
+  e: { s: LZ(8.9), w: 2.6 },
+};
 
 /** Footprint of the building. `door*` kept for the HUD code: the west door span. */
 export const ROOM = {
@@ -59,16 +83,16 @@ export const ROOM = {
   maxX: R.maxX,
   minZ: R.minZ,
   maxZ: R.maxZ,
-  doorZ0: CZ - DOOR_W / 2,
-  doorZ1: CZ + DOOR_W / 2,
+  doorZ0: DOOR_SPEC.w.s - DOOR_SPEC.w.w / 2,
+  doorZ1: DOOR_SPEC.w.s + DOOR_SPEC.w.w / 2,
 };
 
 /** Door centres on the outside face, plus the direction to walk to go in. */
 export const SDC_DOORS: Record<DoorId, { x: number; z: number; inX: number; inZ: number; label: string }> = {
-  n: { x: CX, z: R.minZ, inX: 0, inZ: 1, label: 'NORD' },
-  s: { x: CX, z: R.maxZ, inX: 0, inZ: -1, label: 'SUD' },
-  e: { x: R.maxX, z: CZ, inX: -1, inZ: 0, label: 'EST' },
-  w: { x: R.minX, z: CZ, inX: 1, inZ: 0, label: 'OUEST' },
+  n: { x: DOOR_SPEC.n.s, z: R.minZ, inX: 0, inZ: 1, label: 'NORD' },
+  s: { x: DOOR_SPEC.s.s, z: R.maxZ, inX: 0, inZ: -1, label: 'SUD' },
+  e: { x: R.maxX, z: DOOR_SPEC.e.s, inX: -1, inZ: 0, label: 'EST' },
+  w: { x: R.minX, z: DOOR_SPEC.w.s, inX: 1, inZ: 0, label: 'OUEST' },
 };
 
 export const SDC_CENTER = { x: CX, z: CZ };
@@ -76,6 +100,9 @@ export const SDC_CENTER = { x: CX, z: CZ };
 export function insideControl(x: number, z: number, pad = 0): boolean {
   return x > R.minX + T + pad && x < R.maxX - T - pad && z > R.minZ + T + pad && z < R.maxZ - T - pad;
 }
+
+/** Debug captures: `?lecroof=0` leaves the roof and ceiling out for a top view. */
+const NO_ROOF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('lecroof') === '0';
 
 function canvasTex(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void, repeat = false): CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -243,28 +270,27 @@ type Wall = {
 
 function makeWalls(): Wall[] {
   const walls: Wall[] = [
-    { id: 'n', axis: 'x', outer: R.minZ, inward: 1, lo: R.minX, hi: R.maxX, c: CX, openings: [] },
-    { id: 's', axis: 'x', outer: R.maxZ, inward: -1, lo: R.minX, hi: R.maxX, c: CX, openings: [] },
-    { id: 'w', axis: 'z', outer: R.minX, inward: 1, lo: R.minZ, hi: R.maxZ, c: CZ, openings: [] },
-    { id: 'e', axis: 'z', outer: R.maxX, inward: -1, lo: R.minZ, hi: R.maxZ, c: CZ, openings: [] },
+    { id: 'n', axis: 'x', outer: R.minZ, inward: 1, lo: R.minX, hi: R.maxX, c: DOOR_SPEC.n.s, openings: [] },
+    { id: 's', axis: 'x', outer: R.maxZ, inward: -1, lo: R.minX, hi: R.maxX, c: DOOR_SPEC.s.s, openings: [] },
+    { id: 'w', axis: 'z', outer: R.minX, inward: 1, lo: R.minZ, hi: R.maxZ, c: DOOR_SPEC.w.s, openings: [] },
+    { id: 'e', axis: 'z', outer: R.maxX, inward: -1, lo: R.minZ, hi: R.maxZ, c: DOOR_SPEC.e.s, openings: [] },
   ];
+  const win = (w: Wall, s: number, half: number) => w.openings.push({ s0: s - half, s1: s + half, y0: 1.0, y1: 3.4, door: false });
   for (const w of walls) {
-    w.openings.push({ s0: w.c - DOOR_W / 2, s1: w.c + DOOR_W / 2, y0: 0, y1: DOOR_H, door: true });
-    if (w.axis === 'x') {
-      // north and south: narrow windows beside the door and near the corners; the video walls sit between
-      for (const side of [-1, 1]) {
-        for (const off of [2.55, 14.75]) {
-          const s = w.c + side * off;
-          w.openings.push({ s0: s - 0.62, s1: s + 0.62, y0: 1.0, y1: 3.5, door: false });
-        }
+    const dw = DOOR_SPEC[w.id].w;
+    w.openings.push({ s0: w.c - dw / 2, s1: w.c + dw / 2, y0: 0, y1: DOOR_H, door: true });
+    if (w.id === 'n') {
+      // one window per chief's office
+      for (let i = 0; i < 4; i++) win(w, LX((OFF_X[i] + OFF_X[i + 1]) / 2), 1.2);
+    } else if (w.id === 's') {
+      // hall windows either side of the airlock
+      for (const lx of [2.8, 6.6, 10.4]) {
+        win(w, LX(lx), 1.2);
+        win(w, LX(W - lx), 1.2);
       }
     } else {
-      for (const side of [-1, 1]) {
-        for (const off of [3.7, 7.5, 11.3]) {
-          const s = w.c + side * off;
-          w.openings.push({ s0: s - 1.3, s1: s + 1.3, y0: 1.0, y1: 3.5, door: false });
-        }
-      }
+      win(w, LZ(3.6), 1.0);
+      for (const lz of [14.4, 17.8, 24.6, 27.9]) win(w, LZ(lz), 1.2);
     }
     w.openings.sort((a, b) => a.s0 - b.s0);
   }
@@ -403,8 +429,9 @@ function buildWall(b: Builder, w: Wall, doorSign: CanvasTexture, exitMat: Materi
     readerBox.position.set(reader.x, 1.25, reader.z);
     if (w.axis === 'z') readerBox.rotation.y = Math.PI / 2;
     b.decals.add(readerBox);
-    decal(b, new MeshBasicMaterial({ map: doorSign }), 3.3, 0.66, w, w.c, 3.95, -0.045, false);
-    decal(b, exitMat, 0.9, 0.3, w, w.c, 3.55, T + 0.06, true);
+    const mid = (s0 + s1) / 2;
+    decal(b, new MeshBasicMaterial({ map: doorSign }), 3.3, 0.66, w, mid, 3.95, -0.045, false);
+    decal(b, exitMat, 0.9, 0.3, w, mid, 3.55, T + 0.06, true);
   }
 }
 
@@ -416,6 +443,7 @@ function buildShell(b: Builder): void {
   b.batch.box(mats.concreteDark, CX, FLOOR_Y / 2 - 0.01, CZ, w - 0.1, FLOOR_Y - 0.02, d - 0.1, 'none');
   b.batch.box(m.floor, CX, FLOOR_Y - 0.01, CZ, w - 2 * T, 0.02, d - 2 * T, 'receive');
   b.col.addFloor(R.minX + T, R.maxX - T, R.minZ + T, R.maxZ - T, FLOOR_Y);
+  if (NO_ROOF) return;
   // ceiling and roof
   b.batch.box(m.ceiling, CX, CEIL + 0.025, CZ, w - 2 * T, 0.05, d - 2 * T, 'receive');
   b.col.addBox(R.minX, R.maxX, CEIL, H + 0.2, R.minZ, R.maxZ);
@@ -452,14 +480,6 @@ function instanced(geo: BufferGeometry, mat: Material, list: Matrix4[], shadow: 
   mesh.computeBoundingSphere();
   return mesh;
 }
-
-type Quad = { sx: -1 | 1; sz: -1 | 1; name: string; kinds: number[]; operators: number[] };
-const QUADS: Quad[] = [
-  { sx: -1, sz: -1, name: 'DISTILLATION 55 A', kinds: [0, 3, 1], operators: [4] },
-  { sx: 1, sz: -1, name: 'SYNTHÈSE 55 B', kinds: [1, 0, 2], operators: [1] },
-  { sx: -1, sz: 1, name: 'UNITÉ MIXTE 53', kinds: [3, 2, 0], operators: [2, 5] },
-  { sx: 1, sz: 1, name: 'UTILITÉS · CHAUFFERIE', kinds: [2, 1, 3], operators: [3] },
-];
 
 function placard(name: string): CanvasTexture {
   return canvasTex(512, 64, (ctx) => {
@@ -521,6 +541,136 @@ export type ControlRoom = {
   };
 };
 
+type Gap = { a0: number; a1: number; leaf?: 1 | -1 };
+
+/**
+ * Interior partition along X (at z = fixed) or along Z (at x = fixed), world coordinates.
+ * solid: plaster; glazed: plaster base, glass band, plaster head; glass: floor-to-head glazing.
+ * `leaf` draws the door leaf of a gap, open at 90° toward +normal (1) or -normal (-1).
+ */
+function partition(
+  b: Builder,
+  axis: 'x' | 'z',
+  fixed: number,
+  from: number,
+  to: number,
+  gaps: Gap[],
+  style: 'solid' | 'glazed' | 'glass',
+  leafMat: Material,
+  thick = 0.14,
+): void {
+  const { batch, col, m } = b;
+  const box = (s0: number, s1: number, y0: number, y1: number, mat: Material, t = thick, mode: 'cast' | 'receive' | 'none' = 'receive', off = 0) => {
+    const len = s1 - s0;
+    if (len < 0.01 || y1 - y0 < 0.005) return;
+    const s = (s0 + s1) / 2;
+    if (axis === 'x') batch.box(mat, s, (y0 + y1) / 2, fixed + off, len, y1 - y0, t, mode);
+    else batch.box(mat, fixed + off, (y0 + y1) / 2, s, t, y1 - y0, len, mode);
+  };
+  const solidCol = (s0: number, s1: number, y0 = 0, y1 = CEIL) => {
+    if (axis === 'x') col.addBox(s0, s1, y0, y1, fixed - thick / 2, fixed + thick / 2);
+    else col.addBox(fixed - thick / 2, fixed + thick / 2, y0, y1, s0, s1);
+  };
+  const sorted = [...gaps].sort((p, q) => p.a0 - q.a0);
+  const segs: Array<[number, number]> = [];
+  let cur = from;
+  for (const g of sorted) {
+    if (g.a0 > cur) segs.push([cur, g.a0]);
+    cur = g.a1;
+  }
+  if (cur < to) segs.push([cur, to]);
+  const head = style === 'glass' ? 2.75 : 2.42;
+  for (const [s0, s1] of segs) {
+    solidCol(s0, s1);
+    if (style === 'solid') {
+      box(s0, s1, FLOOR_Y, CEIL, m.intWall, thick, 'cast');
+    } else if (style === 'glazed') {
+      box(s0, s1, FLOOR_Y, 1.0, m.intWall, thick, 'cast');
+      box(s0, s1, 1.0, 1.05, m.frame, thick + 0.02, 'none');
+      box(s0, s1, 1.05, 2.45, m.glass, 0.03, 'none');
+      box(s0, s1, 2.45, 2.5, m.frame, thick + 0.02, 'none');
+      box(s0, s1, 2.5, CEIL, m.intWall, thick, 'receive');
+      const n = Math.max(1, Math.round((s1 - s0) / 1.3));
+      for (let i = 1; i < n; i++) {
+        const p = s0 + ((s1 - s0) * i) / n;
+        box(p - 0.03, p + 0.03, 1.05, 2.45, m.frame, thick + 0.02, 'none');
+      }
+    } else {
+      box(s0, s1, FLOOR_Y, FLOOR_Y + 0.1, m.frame, thick + 0.02, 'none');
+      box(s0, s1, FLOOR_Y + 0.1, 2.7, m.glass, 0.03, 'none');
+      box(s0, s1, 2.7, 2.78, m.frame, thick + 0.02, 'none');
+      box(s0, s1, 2.78, CEIL, m.intWall, thick, 'receive');
+      const n = Math.max(1, Math.round((s1 - s0) / 1.4));
+      for (let i = 0; i <= n; i++) {
+        const p = s0 + ((s1 - s0) * i) / n;
+        box(p - 0.035, p + 0.035, FLOOR_Y, 2.75, m.frame, thick + 0.03, 'none');
+      }
+    }
+    box(s0, s1, FLOOR_Y, FLOOR_Y + 0.12, m.base, thick + 0.03, 'none');
+  }
+  for (const g of sorted) {
+    box(g.a0, g.a1, head, CEIL, m.intWall, thick, 'receive');
+    box(g.a0 - 0.06, g.a0, FLOOR_Y, head, m.frame, thick + 0.05, 'none');
+    box(g.a1, g.a1 + 0.06, FLOOR_Y, head, m.frame, thick + 0.05, 'none');
+    box(g.a0, g.a1, head - 0.05, head, m.frame, thick + 0.05, 'none');
+    if (g.leaf) {
+      const lw = g.a1 - g.a0 - 0.08;
+      const hinge = g.a0 + 0.06;
+      const off = g.leaf * (thick / 2 + lw / 2);
+      const lh = head - 0.08 - FLOOR_Y;
+      if (axis === 'x') {
+        batch.box(leafMat, hinge, FLOOR_Y + lh / 2, fixed + off, 0.045, lh, lw, 'none');
+        col.addBox(hinge - 0.05, hinge + 0.05, 0, head, Math.min(fixed, fixed + 2 * off), Math.max(fixed, fixed + 2 * off));
+      } else {
+        batch.box(leafMat, fixed + off, FLOOR_Y + lh / 2, hinge, lw, lh, 0.045, 'none');
+        col.addBox(Math.min(fixed, fixed + 2 * off), Math.max(fixed, fixed + 2 * off), 0, head, hinge - 0.05, hinge + 0.05);
+      }
+    }
+  }
+}
+
+/** Glass wall between two points (any angle), with collision posts along it. */
+function slantGlass(b: Builder, x0: number, z0: number, x1: number, z1: number): void {
+  const { batch, col, m } = b;
+  const len = Math.hypot(x1 - x0, z1 - z0);
+  const yaw = Math.atan2(x1 - x0, z1 - z0);
+  const mx = (x0 + x1) / 2;
+  const mz = (z0 + z1) / 2;
+  batch.box(m.glass, mx, 1.45, mz, 0.03, 2.5, len, 'none', yaw);
+  batch.box(m.frame, mx, FLOOR_Y + 0.05, mz, 0.08, 0.1, len, 'none', yaw);
+  batch.box(m.frame, mx, 2.72, mz, 0.08, 0.08, len, 'none', yaw);
+  batch.box(m.intWall, mx, (2.76 + CEIL) / 2, mz, 0.14, CEIL - 2.76, len, 'receive', yaw);
+  const n = Math.ceil(len / 0.28);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    col.addCyl(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, 0.12, 0, CEIL);
+  }
+  for (const t of [0, 0.5, 1]) {
+    batch.box(m.frame, x0 + (x1 - x0) * t, 1.45, z0 + (z1 - z0) * t, 0.08, 2.6, 0.08, 'none', yaw);
+  }
+}
+
+function plaqueTexture(lines: string[]): CanvasTexture {
+  return canvasTex(512, 128, (ctx) => {
+    ctx.fillStyle = '#f4f2ec';
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillStyle = '#001489';
+    ctx.fillRect(0, 0, 14, 128);
+    ctx.fillStyle = '#faca30';
+    ctx.fillRect(14, 0, 6, 128);
+    ctx.fillStyle = '#001489';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 46px "Barlow Condensed", "Arial Narrow", sans-serif';
+    ctx.fillText(lines[0], 40, lines.length > 1 ? 44 : 64);
+    if (lines[1]) {
+      ctx.fillStyle = '#3c4652';
+      ctx.font = '600 30px Barlow, sans-serif';
+      ctx.fillText(lines[1], 40, 94);
+    }
+  });
+}
+
 export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   const tier = detectTier();
   const m = buildMaterials();
@@ -533,54 +683,32 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   buildShell(b);
   object.add(decals);
 
-  // ----- floor details: carpets and safety lines
-  const quadPoint = (q: Quad, lateral: number, depth: number) => ({
-    x: CX + q.sx * lateral,
-    z: CZ + q.sz * (HZ - depth),
-  });
-  for (const q of QUADS) {
-    const a = quadPoint(q, 2.9, 1.5);
-    const c = quadPoint(q, 13.8, 10.6);
-    batch.box(m.carpet, (a.x + c.x) / 2, FLOOR_Y + 0.005, (a.z + c.z) / 2, Math.abs(c.x - a.x), 0.012, Math.abs(c.z - a.z), 'receive');
-    batch.box(mats.lineYellow, CX + q.sx * 1.8, FLOOR_Y + 0.008, CZ + q.sz * ((1.8 + HZ - 0.1) / 2), 0.08, 0.008, HZ - 1.9, 'none');
-    batch.box(mats.lineYellow, CX + q.sx * ((1.8 + HX - 0.1) / 2), FLOOR_Y + 0.008, CZ + q.sz * 1.8, HX - 1.9, 0.008, 0.08, 'none');
-  }
+  const wood = new MeshStandardMaterial({ color: 0xb98d5f, roughness: 0.55 });
+  const walnut = new MeshStandardMaterial({ color: 0x5e3f2a, roughness: 0.45, metalness: 0.02 });
+  const X = LX;
+  const Z = LZ;
+  const addPlane = (mat: Material, w: number, h: number, x: number, y: number, z: number, yaw: number) => {
+    const mesh = new Mesh(new PlaneGeometry(w, h), mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = yaw;
+    object.add(mesh);
+  };
 
-  // ----- video walls
-  const screens = createScreens();
-  const screenGeo = new PlaneGeometry(1, 1);
-  const screenLists: Matrix4[][] = screens.textures.map(() => []);
-  for (const q of QUADS) {
-    const faceZ = CZ + q.sz * HZ;
-    const yaw = q.sz < 0 ? 0 : Math.PI;
-    const widths = [3.0, 3.0, 3.0];
-    widths.forEach((wdt, i) => {
-      const lateral = 5.2 + i * 3.2;
-      const x = CX + q.sx * lateral;
-      const z = faceZ - q.sz * 0.585;
-      screenLists[q.kinds[i]].push(mat4(x, 2.1, z, yaw, wdt, 1.7, 1));
-      batch.box(m.bezel, x, 2.1, faceZ - q.sz * 0.5, 3.16, 1.86, 0.14, 'none');
-      batch.box(mats.lineYellow, x, 1.1, faceZ - q.sz * 0.5, 3.0, 0.03, 0.15, 'none');
-    });
-    batch.box(m.bezel, CX + q.sx * 8.4, 0.85, faceZ - q.sz * 0.35, 10.0, 0.7, 0.3, 'none');
-    batch.box(m.bezel, CX + q.sx * 8.4, 3.05, faceZ - q.sz * 0.3, 10.0, 0.14, 0.24, 'none');
-    const sign = new Mesh(new PlaneGeometry(5.0, 0.62), new MeshBasicMaterial({ map: placard(q.name) }));
-    sign.position.set(CX + q.sx * 8.4, 3.55, faceZ - q.sz * 0.2);
-    sign.rotation.y = yaw;
-    object.add(sign);
-  }
-
-  // ----- operating islands: curved white tables, screens on both sides, swivel chairs
+  // ----- instanced furniture lists
   const chairGeo = chairGeometries();
   const items = deskItemGeometries();
   const monitor = monitorGeometry();
+  const plantG = plantGeometries();
   const chairList: Matrix4[] = [];
   const chairTint: Color[] = [];
   const itemList: Matrix4[] = [];
   const monitorList: Matrix4[] = [];
   const binderList: Matrix4[] = [];
   const binderTint: Color[] = [];
-  const seats: Array<{ x: number; z: number; yaw: number; quad: number; inner: boolean }> = [];
+  const plantList: Matrix4[] = [];
+  const screens = createScreens();
+  const screenGeo = new PlaneGeometry(1, 1);
+  const screenLists: Matrix4[][] = screens.textures.map(() => []);
   let seed = 3;
   const rnd = () => {
     seed = (seed * 16807) % 2147483647;
@@ -588,174 +716,293 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   };
   const binderColors = [new Color(0x1f4fbe), new Color(0x2c9a52), new Color(0xe36f14), new Color(0xd9d9d4)];
   const chairColors = [new Color(0x17191d), new Color(0x1b2a4e), new Color(0x20262e)];
-  const TOP_Y = FLOOR_Y + 0.74;
+  const plant = (x: number, z: number) => {
+    plantList.push(mat4(x, FLOOR_Y, z, rnd() * 6));
+    col.addCyl(x, z, 0.32, 0, 1.4);
+  };
+  const chair = (x: number, z: number, yaw: number, tint = chairColors[Math.floor(rnd() * 3)], solid = true) => {
+    chairList.push(mat4(x, FLOOR_Y, z, yaw));
+    chairTint.push(tint);
+    if (solid) col.addCyl(x, z, 0.28, 0, 1.2);
+  };
+  /** Monitor whose screen faces a person looking along `yaw`, standing on a desk top at height `top`. */
+  const deskMonitor = (x: number, z: number, top: number, yaw: number, kind: number) => {
+    const local = mat4(x, top + 0.395, z, yaw + Math.PI);
+    monitorList.push(local);
+    screenLists[kind % screenLists.length].push(child(local, mat4(0, 0, 0.0165, 0, 0.55, 0.31, 1)));
+  };
 
-  /** One workstation: three screens in a small arc, keyboard, binders, and a chair behind. */
-  const station = (ox: number, oz: number, yaw: number, quad: number, qi: number, inner: boolean) => {
-    const frame = mat4(ox, FLOOR_Y, oz, yaw);
-    const fx = Math.sin(yaw);
-    const fz = Math.cos(yaw);
-    itemList.push(frame);
-    const monitors: Array<[number, number, number]> = [
-      [-0.62, 0.08, Math.PI - 0.3],
-      [0, 0.16, Math.PI],
-      [0.62, 0.08, Math.PI + 0.3],
-    ];
-    monitors.forEach(([mx, mz, my], mi) => {
-      const local = mat4(mx, 1.135, mz, my);
-      monitorList.push(child(frame, local));
-      const kind = (QUADS[qi].kinds[mi] + quad + (inner ? 0 : 2)) % 4;
-      screenLists[kind].push(child(frame, child(local, mat4(0, 0, 0.0165, 0, 0.55, 0.31, 1))));
-    });
-    for (let k = 0; k < 2; k++) {
-      const bx = (k === 0 ? -1 : 1) * (0.88 + rnd() * 0.1);
-      binderList.push(child(frame, mat4(bx, 0.79 - 0.02 + (k ? 0.03 : 0), 0.0 - 0.05, (rnd() - 0.5) * 0.4)));
-      binderTint.push(binderColors[Math.floor(rnd() * binderColors.length)]);
-      if (k === 0) {
-        binderList.push(child(frame, mat4(bx + 0.02, 0.83, -0.08, 0.3)));
+  // ===== north band: four chiefs' offices, lobbies in the corners, corridor
+  const offices = [
+    { title: "CHEF DE QUART", sub: 'Bureau 1', door: [8.75, 9.85], side: 'w' as const },
+    { title: "CHEF D'INSTALLATION", sub: 'Bureau 2', door: [10.85, 11.95], side: null },
+    { title: 'INGÉNIEUR PROCÉDÉ', sub: 'Bureau 3', door: [W - 11.95, W - 10.85], side: null },
+    { title: 'RESPONSABLE LEC', sub: 'Bureau 4', door: [W - 9.85, W - 8.75], side: 'e' as const },
+  ];
+  // office front (corridor side): glazed, one door per office, leaves open inside
+  partition(
+    b, 'x', Z(OFF_Z), X(OFF_X[0]), X(OFF_X[4]),
+    offices.map((o) => ({ a0: X(o.door[0]), a1: X(o.door[1]), leaf: -1 as const })),
+    'glazed', wood,
+  );
+  // walls between offices; the two end offices also open on their lobby
+  partition(b, 'z', X(OFF_X[0]), Z(T), Z(OFF_Z), [{ a0: Z(5.6), a1: Z(6.6), leaf: 1 }], 'solid', wood);
+  partition(b, 'z', X(OFF_X[4]), Z(T), Z(OFF_Z), [{ a0: Z(5.6), a1: Z(6.6), leaf: -1 }], 'solid', wood);
+  for (const i of [1, 2, 3]) partition(b, 'z', X(OFF_X[i]), Z(T), Z(OFF_Z), [], 'solid', wood);
+
+  offices.forEach((o, i) => {
+    const x0 = OFF_X[i] + 0.07;
+    const x1 = OFF_X[i + 1] - 0.07;
+    const cx = (x0 + x1) / 2;
+    const flip = i < 2 ? 1 : -1;
+    // carpet
+    batch.box(m.carpet, X(cx), FLOOR_Y + 0.005, Z((T + OFF_Z) / 2), x1 - x0, 0.012, OFF_Z - T - 0.07, 'receive');
+    // executive desk with return, chief's chair behind, two visitor chairs
+    const dz = 2.75;
+    const top = FLOOR_Y + 0.75;
+    batch.box(walnut, X(cx), top - 0.02, Z(dz), 2.0, 0.05, 0.9, 'receive');
+    batch.box(walnut, X(cx), FLOOR_Y + 0.37, Z(dz + 0.4), 2.0, 0.7, 0.05, 'none');
+    for (const sx of [-1, 1]) batch.box(walnut, X(cx + sx * 0.97), FLOOR_Y + 0.37, Z(dz), 0.05, 0.72, 0.88, 'none');
+    batch.box(walnut, X(cx - flip * 1.35), top - 0.02, Z(dz - 0.55), 0.7, 0.05, 1.6, 'receive');
+    batch.box(walnut, X(cx - flip * 1.35), FLOOR_Y + 0.37, Z(dz - 0.55), 0.6, 0.7, 1.5, 'none');
+    col.addBox(X(cx - 1.0), X(cx + 1.0), 0, 0.8, Z(dz - 0.45), Z(dz + 0.45));
+    col.addBox(X(cx - flip * 1.35 - 0.35), X(cx - flip * 1.35 + 0.35), 0, 0.8, Z(dz - 1.35), Z(dz + 0.25));
+    chair(X(cx), Z(dz - 0.95), 0, chairColors[1]);
+    chair(X(cx - 0.55), Z(dz + 1.15), Math.PI + 0.15, chairColors[0]);
+    chair(X(cx + 0.55), Z(dz + 1.15), Math.PI - 0.15, chairColors[0]);
+    deskMonitor(X(cx - 0.35), Z(dz - 0.05), top, 0, i);
+    deskMonitor(X(cx + 0.35), Z(dz - 0.05), top, 0, i + 1);
+    itemList.push(mat4(X(cx), FLOOR_Y, Z(dz + 0.1), 0));
+    // bookcase full of binders along the side wall, whiteboard and plant opposite
+    const sideX = flip > 0 ? x0 + 0.24 : x1 - 0.24;
+    batch.box(m.credenza, X(sideX), FLOOR_Y + 1.0, Z(3.4), 0.45, 2.0, 2.6, 'cast');
+    col.addBox(X(sideX - 0.25), X(sideX + 0.25), 0, 2.2, Z(2.1), Z(4.7));
+    for (let shelf = 0; shelf < 3; shelf++) {
+      for (let k = 0; k < 8; k++) {
+        const bz = 2.3 + k * 0.28;
+        binderList.push(mat4(X(sideX - flip * 0.24), FLOOR_Y + 0.55 + shelf * 0.55, Z(bz), Math.PI / 2, 1, 1, 1).multiply(new Matrix4().makeRotationZ(Math.PI / 2)));
         binderTint.push(binderColors[Math.floor(rnd() * binderColors.length)]);
       }
     }
-    const chairYaw = yaw + (rnd() - 0.5) * 0.5;
-    const cx = ox - fx * 0.95;
-    const cz = oz - fz * 0.95;
-    chairList.push(mat4(cx, FLOOR_Y, cz, chairYaw));
-    chairTint.push(chairColors[Math.floor(rnd() * chairColors.length)]);
-    col.addCyl(cx, cz, 0.3, 0, 1.2);
-    seats.push({ x: cx, z: cz, yaw: chairYaw, quad: qi, inner });
-  };
-
-  /** Curved table: ring segment of the given radius, centred on `centre`, spanning ±half around direction angle 0. */
-  const arcTable = (cxw: number, czw: number, sz: number, radius: number, half: number) => {
-    const step = (7 * Math.PI) / 180;
-    const n = Math.ceil((half * 2) / step);
-    const w = 0.9;
-    for (let i = 0; i < n; i++) {
-      const th = -half + ((i + 0.5) * (half * 2)) / n;
-      const x = cxw + radius * Math.sin(th);
-      const z = czw + sz * radius * Math.cos(th);
-      const ry = sz * th;
-      const seg = (half * 2 * radius) / n + 0.06;
-      batch.box(m.deskTop, x, TOP_Y, z, seg, 0.045, w, 'receive', ry);
-      batch.box(m.deskBody, x, FLOOR_Y + 0.38, z, seg, 0.7, w * 0.62, 'none', ry);
-      const ex = Math.sin(th) * (w / 2 - 0.01);
-      const ez = sz * Math.cos(th) * (w / 2 - 0.01);
-      batch.box(m.trim, x + ex, TOP_Y - 0.005, z + ez, seg, 0.05, 0.025, 'none', ry);
-      batch.box(m.trim, x - ex, TOP_Y - 0.005, z - ez, seg, 0.05, 0.025, 'none', ry);
-      if (i % 2 === 0) col.addCyl(x, z, 0.62, 0, 1.4);
-    }
-  };
-
-  QUADS.forEach((q, qi) => {
-    // island centre: toward the aisle crossing; the video wall is at direction angle 0
-    const ox = CX + q.sx * 8.4;
-    const oz = CZ + q.sz * (HZ - 11.6);
-    const dirAt = (th: number) => ({ dx: Math.sin(th), dz: q.sz * Math.cos(th) });
-    const yawOut = (th: number) => Math.atan2(Math.sin(th), q.sz * Math.cos(th));
-    const yawIn = (th: number) => Math.atan2(-Math.sin(th), -q.sz * Math.cos(th));
-    // main island: screens and operators on both sides of the table
-    const R1 = 3.4;
-    arcTable(ox, oz, q.sz, R1, 1.15);
-    for (const deg of [-46, 0, 46]) {
-      const th = (deg * Math.PI) / 180;
-      const d = dirAt(th);
-      station(ox + d.dx * (R1 - 0.12), oz + d.dz * (R1 - 0.12), yawOut(th), qi, qi, true);
-      station(ox + d.dx * (R1 + 0.12), oz + d.dz * (R1 + 0.12), yawIn(th), qi + 1, qi, false);
-    }
-    // outer arc near the video wall, operators on the inner side
-    const R2 = 7.0;
-    arcTable(ox, oz, q.sz, R2, 0.98);
-    for (const deg of [-42, 0, 42]) {
-      const th = (deg * Math.PI) / 180;
-      const d = dirAt(th);
-      station(ox + d.dx * (R2 - 0.12), oz + d.dz * (R2 - 0.12), yawOut(th), qi + 2, qi, true);
-    }
+    const boardX = flip > 0 ? x1 - 0.05 : x0 + 0.05;
+    batch.box(m.sill, X(boardX), 1.75, Z(3.2), 0.04, 1.1, 2.0, 'none');
+    batch.box(m.frame, X(boardX), 1.75, Z(3.2), 0.05, 1.16, 2.06, 'none');
+    plant(X(flip > 0 ? x1 - 0.45 : x0 + 0.45), Z(OFF_Z - 0.6));
+    // name plaques: above the door on the corridor side and beside it
+    const plaque = new MeshBasicMaterial({ map: plaqueTexture([o.title, o.sub]) });
+    const doorMid = (o.door[0] + o.door[1]) / 2;
+    addPlane(plaque, 1.7, 0.42, X(doorMid), 2.85, Z(OFF_Z + 0.08), 0);
+    addPlane(new MeshBasicMaterial({ map: placard(o.title) }), 2.2, 0.28, X(cx), 3.6, Z(T + 0.02), 0);
   });
 
-  // ----- supervisor table in the middle, four chairs and four table screens, hanging display
-  batch.cyl(m.deskTop, CX, 0.74 + FLOOR_Y, CZ, 1.15, 0.05, 28, 'receive');
-  batch.cyl(m.trim, CX, 0.715 + FLOOR_Y, CZ, 1.17, 0.03, 28, 'none');
-  batch.cyl(m.deskBody, CX, 0.36 + FLOOR_Y, CZ, 0.12, 0.7, 12, 'none');
-  batch.cyl(m.deskBody, CX, 0.03 + FLOOR_Y, CZ, 0.6, 0.06, 20, 'none');
-  col.addCyl(CX, CZ, 1.7, 0, 1.3);
-  for (let k = 0; k < 4; k++) {
-    const ang = (k / 4) * Math.PI * 2 + Math.PI / 4;
-    const cs = Math.cos(ang);
-    const sn = Math.sin(ang);
-    chairList.push(mat4(CX + cs * 1.55, FLOOR_Y, CZ + sn * 1.55, Math.atan2(-cs, -sn)));
-    chairTint.push(chairColors[k % 3]);
-    const local = mat4(CX + cs * 0.62, 0.74 + FLOOR_Y + 0.045 + 0.375 + 0.02, CZ + sn * 0.62, Math.atan2(cs, sn) + Math.PI);
-    monitorList.push(local);
-    screenLists[(k + 1) % 4].push(child(local, mat4(0, 0, 0.0165, 0, 0.55, 0.31, 1)));
+  // lobbies: lockers against the end offices, fire exit in the north-east corner
+  for (const side of [1, -1]) {
+    const lx = side > 0 ? OFF_X[0] - 0.27 : OFF_X[4] + 0.27;
+    for (let k = 0; k < 5; k++) {
+      const lz = 1.1 + k * 0.8;
+      batch.box(m.credenza, X(lx), FLOOR_Y + 0.95, Z(lz), 0.45, 1.9, 0.78, 'cast');
+      batch.box(m.frame, X(lx - side * 0.23), FLOOR_Y + 1.5, Z(lz + 0.25), 0.01, 0.12, 0.03, 'none');
+    }
+    col.addBox(X(lx - 0.25), X(lx + 0.25), 0, 2.0, Z(0.7), Z(4.9));
   }
-  batch.box(m.bezel, CX, CEIL - 0.04, CZ, 1.6, 0.08, 1.6, 'none');
-  batch.box(m.bezel, CX, 3.2, CZ, 1.5, 0.08, 1.5, 'none');
-  for (const [dx, dz] of [[-0.7, -0.7], [0.7, -0.7], [-0.7, 0.7], [0.7, 0.7]]) {
-    batch.cyl(m.metal, CX + dx, (CEIL + 3.2) / 2, CZ + dz, 0.015, CEIL - 3.2, 6, 'none');
-  }
-  for (let k = 0; k < 4; k++) {
-    const ang = (k / 4) * Math.PI * 2;
-    const cs = Math.cos(ang);
-    const sn = Math.sin(ang);
-    const yaw = Math.atan2(cs, sn);
-    batch.box(m.bezel, CX + cs * 0.76, 3.62, CZ + sn * 0.76, k % 2 === 0 ? 0.1 : 1.62, 0.96, k % 2 === 0 ? 1.62 : 0.1, 'none');
-    screenLists[(k + 2) % 4].push(mat4(CX + cs * 0.83, 3.62, CZ + sn * 0.83, yaw, 1.4, 0.8, 1));
+  {
+    const fx = X(W - 2.45);
+    batch.box(m.frame, fx, 1.25, R.minZ - 0.03, 1.5, 2.5, 0.06, 'none');
+    batch.box(mats.red, fx, 1.2, R.minZ - 0.05, 1.3, 2.3, 0.04, 'none');
+    batch.box(m.frame, fx, 1.25, Z(T + 0.03), 1.5, 2.5, 0.06, 'none');
+    batch.box(mats.whitePaint, fx, 1.2, Z(T + 0.05), 1.3, 2.3, 0.04, 'none');
+    batch.box(m.metal, fx, 1.1, Z(T + 0.14), 1.1, 0.06, 0.06, 'none');
+    addPlane(exitMat, 0.9, 0.3, fx, 2.65, Z(T + 0.09), 0);
   }
 
-  // ----- round white columns, credenzas along the side walls, printers and plants
-  const plantG = plantGeometries();
-  const plantList: Matrix4[] = [];
+  // corridor: coffee counter and printer counter under the middle offices
   const coffee = { x: 0, z: 0 };
-  for (const q of QUADS) {
-    for (const [lat, depth] of [[3.4, 12.3], [HX - 1.6, 12.3]]) {
-      const c = quadPoint(q, lat, depth);
-      batch.cyl(mats.whitePaint, c.x, CEIL / 2 + FLOOR_Y / 2, c.z, 0.38, CEIL - FLOOR_Y, 24, 'cast');
-      batch.cyl(m.base, c.x, FLOOR_Y + 0.1, c.z, 0.41, 0.2, 24, 'none');
-      batch.cyl(m.metal, c.x, CEIL - 0.1, c.z, 0.41, 0.04, 24, 'none');
-      col.addCyl(c.x, c.z, 0.42, 0, CEIL);
+  for (const side of [1, -1]) {
+    const cx = side > 0 ? 13.8 : W - 13.8;
+    const cz = OFF_Z + 0.42;
+    batch.box(m.credenza, X(cx), FLOOR_Y + 0.45, Z(cz), 2.0, 0.9, 0.6, 'receive');
+    batch.box(m.deskTop, X(cx), FLOOR_Y + 0.92, Z(cz), 2.04, 0.04, 0.64, 'receive');
+    col.addBox(X(cx - 1.0), X(cx + 1.0), 0, 1.2, Z(cz - 0.32), Z(cz + 0.32));
+    if (side > 0) {
+      const mx = X(cx - 0.5);
+      const mz = Z(cz);
+      batch.box(m.metal, mx, 1.12 + FLOOR_Y + 0.16, mz, 0.36, 0.54, 0.34, 'cast');
+      batch.box(m.base, mx, 1.12 + FLOOR_Y + 0.44, mz, 0.38, 0.04, 0.36, 'none');
+      batch.box(m.lamp, mx, 1.12 + FLOOR_Y + 0.3, mz + 0.175, 0.2, 0.12, 0.01, 'none');
+      for (let k = 0; k < 4; k++) batch.cyl(m.paper, X(cx + 0.2 + k * 0.14), 1.0 + FLOOR_Y, mz + 0.1, 0.035, 0.09, 8, 'none');
+      coffee.x = mx;
+      coffee.z = mz + 0.6;
+    } else {
+      batch.box(m.plastic, X(cx), 1.12 + FLOOR_Y + 0.1, Z(cz), 0.6, 0.36, 0.5, 'cast');
+      batch.box(m.paper, X(cx), 1.12 + FLOOR_Y + 0.29, Z(cz), 0.42, 0.03, 0.34, 'none');
     }
-    const p = quadPoint(q, HX - 0.3, 4.4);
-    const length = 3.6;
-    batch.box(m.credenza, p.x, 0.45 + FLOOR_Y, p.z, 0.55, 0.9, length, 'receive');
-    batch.box(m.deskTop, p.x, 0.92 + FLOOR_Y, p.z, 0.6, 0.04, length + 0.04, 'receive');
-    batch.box(m.plastic, p.x - q.sx * 0.02, 1.08 + FLOOR_Y, p.z - 0.8, 0.4, 0.26, 0.5, 'none');
-    batch.box(m.paper, p.x - q.sx * 0.02, 1.22 + FLOOR_Y, p.z - 0.8, 0.3, 0.03, 0.34, 'none');
-    col.addBox(p.x - 0.3, p.x + 0.3, 0, 1.2, p.z - length / 2, p.z + length / 2);
-    if (q === QUADS[0]) {
-      // coffee machine at the far end of the credenza
-      const cz = p.z + 1.3;
-      const cx = p.x - q.sx * 0.02;
-      batch.box(m.metal, cx, 0.94 + FLOOR_Y + 0.27, cz, 0.36, 0.54, 0.34, 'cast');
-      batch.box(m.base, cx, 0.94 + FLOOR_Y + 0.54, cz, 0.38, 0.04, 0.36, 'none');
-      batch.box(m.lamp, cx - q.sx * 0.185, 0.94 + FLOOR_Y + 0.4, cz, 0.01, 0.12, 0.2, 'none');
-      batch.box(m.paper, cx, 0.94 + FLOOR_Y + 0.07, cz - q.sx * 0 , 0.2, 0.1, 0.2, 'none');
-      coffee.x = cx;
-      coffee.z = cz;
+  }
+  // corridor runner
+  batch.box(m.carpet, X(MID), FLOOR_Y + 0.005, Z((OFF_Z + HALL_Z) / 2), W - 2 * T - 1.2, 0.012, 1.4, 'receive');
+
+  // ===== corridor / hall wall (glazed), four openings
+  partition(
+    b, 'x', Z(HALL_Z), X(T), X(W - T),
+    [
+      { a0: X(1.0), a1: X(3.0) },
+      { a0: X(13.6), a1: X(15.6) },
+      { a0: X(W - 15.6), a1: X(W - 13.6) },
+      { a0: X(W - 3.0), a1: X(W - 1.0) },
+    ],
+    'glazed', wood, 0.2,
+  );
+  // central glazed partition with two swing doors, solid part toward the airlock
+  const pz0 = HALL_Z + 0.1;
+  partition(b, 'z', X(MID), Z(pz0), Z(20.8), [{ a0: Z(13.4), a1: Z(15.2) }, { a0: Z(17.6), a1: Z(19.4) }], 'glass', wood, 0.12);
+  // swing door leaves, ajar
+  for (const [z0, z1] of [[13.4, 15.2], [17.6, 19.4]] as const) {
+    const leaf = (z1 - z0) / 2 - 0.04;
+    batch.box(m.glass, X(MID) + 0.3, 1.4, Z(z0 + 0.06) + leaf / 2 * 0.86, 0.03, 2.4, leaf, 'none', 0.6);
+    batch.box(m.glass, X(MID) - 0.3, 1.4, Z(z1 - 0.06) - leaf / 2 * 0.86, 0.03, 2.4, leaf, 'none', 0.6);
+  }
+  partition(b, 'z', X(MID), Z(20.8), Z(PART_END), [], 'solid', wood, 0.32);
+  // big wall screens on both faces of the solid part, totem facing the airlock
+  for (const sd of [-1, 1]) {
+    const x = X(MID) + sd * 0.17;
+    batch.box(m.bezel, x + sd * 0.03, 2.0, Z(22.8), 0.06, 1.55, 2.7, 'none');
+    screenLists[sd > 0 ? 2 : 0].push(mat4(x + sd * 0.065, 2.0, Z(22.8), sd > 0 ? Math.PI / 2 : -Math.PI / 2, 2.55, 1.4, 1));
+  }
+  batch.box(m.trim, X(MID), 2.2, Z(PART_END) + 0.02, 1.1, 3.2, 0.06, 'none');
+  addPlane(new MeshBasicMaterial({ map: placard('LEC · SALLE DE CONTRÔLE') }), 1.0, 0.125, X(MID), 3.25, Z(PART_END) + 0.06, 0);
+  screenLists[1].push(mat4(X(MID), 2.0, Z(PART_END) + 0.06, 0, 0.95, 0.55, 1));
+
+  // ===== airlock: two slanted glass walls, as on the plan
+  slantGlass(b, X(13.6), Z(D - T), X(14.9), Z(26.9));
+  slantGlass(b, X(W - 13.6), Z(D - T), X(W - 14.9), Z(26.9));
+  batch.box(m.rubber, X(MID), FLOOR_Y + 0.006, Z(28.6), 4.4, 0.012, 2.6, 'none');
+
+  // ===== hall floor: cable trenches on the plan grid, beams above, pilasters
+  const trench = (x0: number, x1: number, z0: number, z1: number) => {
+    batch.box(m.frame, X((x0 + x1) / 2), FLOOR_Y + 0.006, Z((z0 + z1) / 2), x1 - x0, 0.012, z1 - z0, 'receive');
+    if (!NO_ROOF) batch.box(mats.whitePaint, X((x0 + x1) / 2), CEIL - 0.18, Z((z0 + z1) / 2), x1 - x0, 0.36, z1 - z0, 'none');
+  };
+  for (const gx of [8.8, W - 8.8]) trench(gx - 0.22, gx + 0.22, HALL_Z + 0.1, D - T);
+  trench(T, W - T, 21.0, 21.44);
+  for (const [px, pz] of [[T + 0.2, 21.22], [W - T - 0.2, 21.22]]) {
+    batch.box(mats.whitePaint, X(px), CEIL / 2, Z(pz), 0.4, CEIL, 0.7, 'cast');
+    col.addBox(X(px - 0.2), X(px + 0.2), 0, CEIL, Z(pz - 0.35), Z(pz + 0.35));
+  }
+
+  // ===== two mirrored halves: curved screen walls and the operators' table
+  /** Curved screen wall: bays of large screens on a console, facing the centre. a = angle from +z (south). */
+  const screenArc = (cx: number, cz: number, r: number, a0: number, a1: number, bays: number, kindBase: number) => {
+    const step = (a1 - a0) / bays;
+    const chord = 2 * r * Math.sin(Math.abs(step) / 2);
+    for (let i = 0; i < bays; i++) {
+      const a = a0 + step * (i + 0.5);
+      const sx = Math.sin(a);
+      const sz = Math.cos(a);
+      const yaw = Math.atan2(sx, sz);
+      const at = (rr: number) => ({ x: X(cx + sx * rr), z: Z(cz + sz * rr) });
+      const desk = at(r - 0.15);
+      const back = at(r + 0.22);
+      batch.box(m.deskBody, desk.x, FLOOR_Y + 0.38, desk.z, chord + 0.04, 0.72, 0.6, 'none', yaw);
+      batch.box(m.deskTop, desk.x, FLOOR_Y + 0.76, desk.z, chord + 0.06, 0.045, 0.85, 'receive', yaw);
+      const lip = at(r - 0.58);
+      batch.box(m.trim, lip.x, FLOOR_Y + 0.755, lip.z, chord + 0.06, 0.05, 0.03, 'none', yaw);
+      // two stacked screens per bay
+      batch.box(m.bezel, back.x, 1.9, back.z, chord - 0.02, 1.72, 0.12, 'none', yaw);
+      const face = at(r + 0.155);
+      const sw = chord - 0.14;
+      screenLists[(kindBase + i) % 4].push(mat4(face.x, 1.5, face.z, yaw + Math.PI, sw, 0.72, 1));
+      screenLists[(kindBase + i + 2) % 4].push(mat4(face.x, 2.3, face.z, yaw + Math.PI, sw, 0.72, 1));
+      if (i % 2 === 0) itemList.push(mat4(at(r - 0.45).x, FLOOR_Y, at(r - 0.45).z, yaw + Math.PI));
+      // bay divider
+      if (i > 0) {
+        const ea = a0 + step * i;
+        const e = { x: X(cx + Math.sin(ea) * (r + 0.05)), z: Z(cz + Math.cos(ea) * (r + 0.05)) };
+        batch.box(m.frame, e.x, 1.4, e.z, 0.06, 2.4, 0.9, 'none', Math.atan2(Math.sin(ea), Math.cos(ea)));
+      }
+      col.addCyl(at(r).x, at(r).z, 0.5, 0, 2.8);
+      col.addCyl(at(r).x + Math.cos(a) * chord * 0.3, at(r).z - Math.sin(a) * chord * 0.3, 0.45, 0, 2.8);
+      col.addCyl(at(r).x - Math.cos(a) * chord * 0.3, at(r).z + Math.sin(a) * chord * 0.3, 0.45, 0, 2.8);
     }
-    for (const [lat, depth] of [[6.2, 12.7], [10.8, 12.7]]) {
-      const c = quadPoint(q, lat, depth);
-      plantList.push(mat4(c.x, FLOOR_Y, c.z, rnd() * 6));
-      col.addCyl(c.x, c.z, 0.34, 0, 1.4);
+    // round planters at both ends, as the small circles of the plan
+    for (const ea of [a0 - step * 0.45, a1 + step * 0.45]) plant(X(cx + Math.sin(ea) * (r - 0.1)), Z(cz + Math.cos(ea) * (r - 0.1)));
+  };
+
+  const deg = Math.PI / 180;
+  const seats: Array<{ x: number; z: number; yaw: number }> = [];
+  const halves = [
+    { m: 1, title: 'UNITÉS 55 A · 55 B', kinds: 0 },
+    { m: -1, title: 'UNITÉ 53 · UTILITÉS', kinds: 1 },
+  ];
+  for (const half of halves) {
+    const hx = (x: number) => (half.m > 0 ? x : W - x);
+    const ha = (a: number) => (half.m > 0 ? a : -a);
+    // top arc: centre (8.94, 16.85), r 4.22, from west round the north to east
+    const topA0 = ha(96 * deg);
+    const topA1 = ha(264 * deg);
+    screenArc(hx(8.94), 16.85, 4.22, topA0, topA1, 7, half.kinds);
+    // bottom arc: centre (7.71, 20.68), r 5.9, from west-north-west round the south to east
+    screenArc(hx(7.71), 20.68, 5.9, ha(-114 * deg), ha(83 * deg), 10, half.kinds + 1);
+    // the operators' table in the middle (rounded oblong, 4.3 x 1.4 m)
+    const tx = hx(8.38);
+    const tz = 19.6;
+    const top = FLOOR_Y + 0.74;
+    batch.box(m.deskTop, X(tx), top, Z(tz), 2.9, 0.05, 1.4, 'receive');
+    for (const e of [-1, 1]) {
+      batch.cyl(m.deskTop, X(tx + e * 1.45), top, Z(tz), 0.7, 0.05, 20, 'receive');
+      batch.cyl(m.trim, X(tx + e * 1.45), top - 0.03, Z(tz), 0.71, 0.03, 20, 'none');
+      batch.box(m.deskBody, X(tx + e * 1.3), FLOOR_Y + 0.36, Z(tz), 0.5, 0.7, 0.7, 'none');
+    }
+    batch.box(m.trim, X(tx), top - 0.03, Z(tz), 2.9, 0.03, 1.42, 'none');
+    batch.box(m.deskBody, X(tx), FLOOR_Y + 0.36, Z(tz), 1.6, 0.7, 0.5, 'none');
+    col.addBox(X(tx - 1.45), X(tx + 1.45), 0, 0.9, Z(tz - 0.7), Z(tz + 0.7));
+    col.addCyl(X(tx - 1.45), Z(tz), 0.7, 0, 0.9);
+    col.addCyl(X(tx + 1.45), Z(tz), 0.7, 0, 0.9);
+    // chairs: north side faces the top screens, south side the bottom screens
+    for (const [side, yaw] of [[-1, Math.PI], [1, 0]] as const) {
+      for (const k of [-1.1, 0, 1.1]) {
+        const cx = X(tx + k);
+        const cz = Z(tz + side * 1.25);
+        chair(cx, cz, yaw, undefined, false);
+        col.addCyl(cx, cz, 0.26, 0, 1.2);
+        seats.push({ x: cx, z: cz, yaw });
+        deskMonitor(cx - 0.3, Z(tz + side * 0.35), top + 0.025, yaw, seats.length);
+        deskMonitor(cx + 0.3, Z(tz + side * 0.35), top + 0.025, yaw, seats.length + 1);
+      }
+    }
+    // hanging unit sign above the top arc
+    if (!NO_ROOF) {
+      const sign = new Mesh(new PlaneGeometry(4.4, 0.55), new MeshBasicMaterial({ map: placard(half.title), side: DoubleSide }));
+      sign.position.set(X(hx(8.94)), 3.55, Z(16.85 - 4.22 - 0.6));
+      object.add(sign);
+      for (const dx of [-1.9, 1.9]) batch.cyl(m.metal, X(hx(8.94)) + dx, (CEIL + 3.8) / 2, Z(16.85 - 4.22 - 0.6), 0.012, CEIL - 3.8, 4, 'none');
     }
   }
 
-  // ----- ceiling light panels and sprinklers
+  // ----- ceiling light panels and vents, kept off the partitions
+  const offWall = (lx: number, lz: number) => {
+    if (lz < OFF_Z + 0.5) {
+      if (OFF_X.some((ox) => Math.abs(lx - ox) < 0.5)) return false;
+      if (Math.abs(lz - OFF_Z) < 0.5) return false;
+    }
+    if (Math.abs(lz - HALL_Z) < 0.5) return false;
+    if (lz > HALL_Z && lz < PART_END + 0.4 && Math.abs(lx - MID) < 0.5) return false;
+    if (Math.abs(lz - 21.22) < 0.5) return false;
+    return lx > T + 0.4 && lx < W - T - 0.4 && lz > T + 0.4 && lz < D - T - 0.4;
+  };
   const lightGeo = new BoxGeometry(0.6, 0.04, 0.6);
   const lightList: Matrix4[] = [];
-  for (let ix = -6; ix <= 6; ix++) {
-    for (let iz = -5; iz <= 5; iz++) {
-      lightList.push(mat4(CX + ix * 2.4, CEIL - 0.02, CZ + iz * 2.4));
+  const ventList: Matrix4[] = [];
+  if (!NO_ROOF) {
+    for (let ix = -6; ix <= 6; ix++) {
+      for (let iz = -6; iz <= 6; iz++) {
+        const x = CX + ix * 2.4;
+        const z = CZ + iz * 2.4;
+        if (offWall(x - R.minX, z - R.minZ)) lightList.push(mat4(x, CEIL - 0.02, z));
+        if ((ix + iz) % 2 === 0 && offWall(x + 1.2 - R.minX, z + 1.2 - R.minZ)) ventList.push(mat4(x + 1.2, CEIL - 0.015, z + 1.2));
+      }
     }
   }
   object.add(instanced(lightGeo, m.light, lightList, false));
-  const ventGeo = new BoxGeometry(0.6, 0.03, 0.6);
-  const ventList: Matrix4[] = [];
-  for (let ix = -5; ix <= 5; ix++) {
-    for (let iz = -4; iz <= 4; iz++) {
-      if ((ix + iz) % 2 === 0) ventList.push(mat4(CX + ix * 2.4 + 1.2, CEIL - 0.015, CZ + iz * 2.4 + 1.2));
-    }
-  }
-  object.add(instanced(ventGeo, m.frame, ventList, false));
+  object.add(instanced(new BoxGeometry(0.6, 0.03, 0.6), m.frame, ventList, false));
 
   // ----- instanced furniture
   object.add(instanced(items.dark, m.plastic, itemList, false));
@@ -776,24 +1023,26 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     object.add(instanced(screenGeo, mat, screenLists[i], false));
   });
 
-  // ----- operators sitting at a few consoles
+  // ----- operators in the middle of each half, facing the screens; one chief in office 1
   const skins = [0xf0c7a0, 0xc68642, 0x8d5524].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.6 }));
   const uniform = new MeshStandardMaterial({ color: 0x1f4fbe, roughness: 0.72 });
+  const chiefCloth = new MeshStandardMaterial({ color: 0x2e3440, roughness: 0.7 });
   let sleeper: Character | null = null;
   const people: Character[] = [];
   const spots: ControlRoom['spots'] = { coffee, sleeper: { x: 0, z: 0 }, operators: [] };
-  const picks: Array<[number, number]> = [[0, 4], [1, 1], [2, 8], [3, 5], [2, 2]];
-  picks.forEach(([qi, idx], i) => {
-    const seat = seats.filter((s) => s.quad === qi)[idx];
-    if (!seat) return;
+  // seats: 0-2 north / 3-5 south of the west table, 6-8 / 9-11 of the east table
+  const picks = [0, 2, 4, 7, 9, 11];
+  const sitters: Array<{ x: number; z: number; yaw: number; chief?: boolean }> = picks.map((i) => seats[i]);
+  sitters.push({ x: X((OFF_X[0] + OFF_X[1]) / 2), z: Z(2.75 - 0.95), yaw: 0, chief: true });
+  sitters.forEach((seat, i) => {
     const person = createCharacter({
       simple: true,
       gear: false,
       pose: 'sit',
       scale: 0.96 + (i % 3) * 0.03,
       skin: skins[i % 3],
-      cloth: uniform,
-      hair: new MeshStandardMaterial({ color: 0x2a211c, roughness: 0.8 }),
+      cloth: seat.chief ? chiefCloth : uniform,
+      hair: new MeshStandardMaterial({ color: i % 2 ? 0x2a211c : 0x6b4a2b, roughness: 0.8 }),
       shoes: new MeshStandardMaterial({ color: 0x241c18, roughness: 0.7 }),
     });
     const fx = Math.sin(seat.yaw);
@@ -808,7 +1057,7 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     people.push(person);
     spots.operators.push({ x: person.root.position.x, z: person.root.position.z });
     if (i === 3) {
-      // this one fell asleep at the console: head and back slumped, never re-animated
+      // this one fell asleep in front of the screens: head and back slumped, never re-animated
       spots.sleeper = { x: person.root.position.x, z: person.root.position.z };
       const head = person.root.getObjectByName('Head');
       const spine = person.root.getObjectByName('Spine');
@@ -822,9 +1071,9 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
   const lights: Array<{ light: PointLight; base: number }> = [];
   const lightSpots: Array<[number, number, number]> =
     tier === 'ultra'
-      ? [[-8, -7.5, 9], [8, -7.5, 9], [-8, 7.5, 9], [8, 7.5, 9], [0, 0, 8]]
+      ? [[-8, 4.3, 9], [8, 4.3, 9], [-8.5, -11.4, 5], [8.5, -11.4, 5], [0, 11, 6]]
       : tier === 'moyen'
-        ? [[0, 0, 22]]
+        ? [[0, 2, 22]]
         : [];
   for (const [dx, dz, intensity] of lightSpots) {
     const light = new PointLight(new Color(0xfff0dc), 0, 24, 2);
@@ -832,6 +1081,8 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
     object.add(light);
     lights.push({ light, base: intensity });
   }
+  void HX;
+  void HZ;
 
   let presence = 0;
   let time = 0;

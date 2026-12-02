@@ -80,6 +80,7 @@ export type DebugAPI = {
   place: (x: number, y: number, z: number, yaw?: number) => void;
   setLook: (yaw: number) => void;
   frame: (pitch: number, look: number, dist: number) => void;
+  overview: (x: number | null, z?: number, height?: number) => void;
   setMenuYaw: (yaw: number) => void;
   dismiss: () => void;
   setMission: (seconds: number) => void;
@@ -117,6 +118,7 @@ export class Game {
   private playing = false;
   private hours = 17.35;
   private camYaw = 0;
+  private overview: { x: number; z: number; h: number } | null = null;
   private followYaw = 0;
   private lookYaw = 0;
   private lookYawTarget = 0;
@@ -363,6 +365,9 @@ export class Game {
           this.lookHold = 60;
           this.camYaw = this.followYaw + this.lookYaw;
           this.shotSnap = true;
+        },
+        overview: (x: number | null, z = 0, height = 60) => {
+          this.overview = x === null ? null : { x, z, h: height };
         },
         setMenuYaw: (yaw: number) => {
           this.menuYaw = yaw;
@@ -1002,6 +1007,12 @@ export class Game {
   }
 
   private updateCamera(dt: number): void {
+    if (this.overview) {
+      // debug top view (captures compared with the plans)
+      this.camera.position.set(this.overview.x, this.overview.h, this.overview.z + 0.001);
+      this.camera.lookAt(this.overview.x, 0, this.overview.z);
+      return;
+    }
     const px = this.player.x;
     const py = this.player.y;
     const pz = this.player.z;
