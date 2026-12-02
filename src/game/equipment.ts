@@ -83,10 +83,8 @@ export function addMixer(kit: Kit, col: Collision, gear: GearPoint): void {
 }
 
 /** Cuve à double enveloppe, agitateur, échelle et passerelle. */
-export function addReactor(kit: Kit, col: Collision, gear: GearPoint): void {
+export function addReactor(kit: Kit, col: Collision, gear: GearPoint, r = 3.15, h = 11): void {
   const { x, z } = gear;
-  const h = 11;
-  const r = 3.15;
   kit.cyl(mats.tank, x, h / 2, z, r, h, 'y', true);
   kit.cyl(mats.stainless, x, h * 0.48, z, r + 0.38, h * 0.62, 'y', true);
   col.addCyl(x, z, r + 0.38, 0, h * 0.8);
@@ -99,14 +97,13 @@ export function addReactor(kit: Kit, col: Collision, gear: GearPoint): void {
 }
 
 /** Colonne à distiller : virole, échelles, passerelles, condenseur en tête. */
-export function addColumn(kit: Kit, col: Collision, gear: GearPoint, height = 22): void {
+export function addColumn(kit: Kit, col: Collision, gear: GearPoint, height = 22, r = 1.55): void {
   const { x, z } = gear;
-  const r = 1.55;
   kit.cyl(mats.whitePaint, x, height / 2, z, r, height, 'y', true);
   kit.cyl(mats.stainless, x, 0.35, z, r + 0.18, 0.28, 'y', true);
   kit.cyl(mats.stainless, x, height - 0.4, z, r + 0.22, 0.32, 'y', true);
   col.addCyl(x, z, r, 0, height);
-  kit.cyl(mats.steel, x, height + 0.9, z + 1.6, 0.72, 4.2, 'x', true);
+  kit.cyl(mats.steel, x, height + 0.9, z + r + 0.05, Math.min(0.72, 0.25 + r * 0.3), Math.min(4.2, 1.2 + r * 1.9), 'x', true);
   kit.cyl(mats.pipeWhite, x, height + 0.35, z + 0.5, 0.16, 1.6);
   kit.cyl(mats.pipeOrange, x + r + 0.35, height * 0.45, z, 0.16, 1.3, 'x');
   ladder(kit, x + r + 0.45, z, height - 1);
@@ -114,10 +111,8 @@ export function addColumn(kit: Kit, col: Collision, gear: GearPoint, height = 22
 }
 
 /** Ballon de détente vertical, sans agitateur. */
-export function addFlash(kit: Kit, col: Collision, gear: GearPoint): void {
+export function addFlash(kit: Kit, col: Collision, gear: GearPoint, r = 2.35, h = 9): void {
   const { x, z } = gear;
-  const h = 9;
-  const r = 2.35;
   kit.cyl(mats.tankBlue, x, h / 2, z, r, h, 'y', true);
   kit.cyl(mats.steel, x, h + 0.45, z, r * 0.62, 1.1, 'y', true);
   col.addCyl(x, z, r, 0, h);
@@ -141,4 +136,60 @@ function platform(kit: Kit, x: number, z: number, y: number, reach: number): voi
   kit.box(mats.steelDark, x, y, z + reach, reach * 2, 0.08, t);
   kit.box(mats.steelDark, x - reach, y, z, t, 0.08, reach * 2);
   kit.box(mats.lineYellow, x, y + 0.45, z - reach, reach * 2, 0.05, 0.05);
+}
+
+/**
+ * Mélangeur-décanteur du plan 53 ST : décanteur en fût horizontal nord-sud
+ * (centre = gear, longueur len), mélangeur vertical agité à son extrémité nord.
+ */
+export function addMixerSettler(kit: Kit, col: Collision, gear: GearPoint, r: number, len: number): void {
+  const { x, z } = gear;
+  kit.cyl(mats.tank, x, r + 0.55, z, r, len - r, 'z', true);
+  for (const e of [-1, 1]) {
+    kit.cyl(mats.tank, x, r + 0.55, z + e * (len / 2 - r * 0.5), r * 0.98, r, 'z', true);
+    kit.box(mats.concreteDark, x, 0.3, z + e * (len / 2 - r * 0.9), r * 1.7, 0.6, 0.6);
+    kit.box(mats.steelDark, x, 0.75, z + e * (len / 2 - r * 0.9), r * 1.5, 0.35, 0.4);
+  }
+  col.addBox(x - r, x + r, 0, 2 * r + 0.6, z - len / 2, z + len / 2);
+  kit.box(mats.navy, x, 2 * r + 0.7, z + 0.6, 0.9, 0.35, 0.9);
+  kit.cyl(mats.pipeWhite, x + r * 0.55, 2 * r + 0.6, z, 0.12, len * 0.7, 'z');
+  // mixer at the north end
+  const mz = z - len / 2 - 1.4;
+  const mr = Math.max(0.8, r * 0.62);
+  kit.cyl(mats.tankBlue, x, 2.2, mz, mr, 4.0, 'y', true);
+  col.addCyl(x, mz, mr, 0, 4.0);
+  kit.box(mats.navy, x, 4.5, mz, 0.9, 0.6, 0.9);
+  kit.cyl(mats.steelDark, x, 5.0, mz, 0.1, 0.8);
+  kit.cyl(mats.pipeGreen, x, 2.6, (mz + z - len / 2) / 2, 0.18, 1.4, 'z');
+}
+
+/** Cuve verticale simple (équipement secondaire), toit conique plat. */
+export function addVessel(kit: Kit, col: Collision, x: number, z: number, r: number, h: number, blue = false): void {
+  kit.cyl(blue ? mats.tankBlue : mats.tank, x, h / 2, z, r, h, 'y', true);
+  kit.cyl(mats.steel, x, h + 0.12, z, r * 0.7, 0.24, 'y', false);
+  kit.cyl(mats.stainless, x, 0.2, z, r + 0.08, 0.4, 'y', false);
+  col.addCyl(x, z, r, 0, h);
+  if (h > 4) ladder(kit, x + r + 0.3, z, h - 0.5);
+}
+
+/** Fût horizontal (ballon, échangeur) posé sur deux berceaux. */
+export function addDrum(kit: Kit, col: Collision, x: number, z: number, r: number, len: number, axis: 'x' | 'z'): void {
+  const y = r + 0.5;
+  kit.cyl(mats.stainless, x, y, z, r, len, axis, true);
+  for (const e of [-0.32, 0.32]) {
+    const dx = axis === 'x' ? e * len : 0;
+    const dz = axis === 'z' ? e * len : 0;
+    kit.box(mats.concreteDark, x + dx, 0.25, z + dz, axis === 'x' ? 0.4 : r * 1.6, 0.5, axis === 'x' ? r * 1.6 : 0.4);
+  }
+  if (axis === 'x') col.addBox(x - len / 2, x + len / 2, 0, 2 * r + 0.5, z - r, z + r);
+  else col.addBox(x - r, x + r, 0, 2 * r + 0.5, z - len / 2, z + len / 2);
+}
+
+/** Pompe centrifuge sur socle : moteur, corps, tuyauteries. */
+export function addPump(kit: Kit, x: number, z: number, yaw: 'x' | 'z'): void {
+  const along = yaw === 'x';
+  kit.box(mats.concreteDark, x, 0.12, z, along ? 1.3 : 0.6, 0.24, along ? 0.6 : 1.3);
+  kit.cyl(mats.navy, along ? x - 0.25 : x, 0.5, along ? z : z - 0.25, 0.2, 0.6, along ? 'x' : 'z');
+  kit.cyl(mats.steel, along ? x + 0.3 : x, 0.48, along ? z : z + 0.3, 0.22, 0.25, along ? 'x' : 'z');
+  kit.cyl(mats.pipeOrange, along ? x + 0.3 : x, 0.95, along ? z : z + 0.3, 0.07, 0.7);
 }

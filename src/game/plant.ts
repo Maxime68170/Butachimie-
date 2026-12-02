@@ -14,17 +14,16 @@ import { createCheckpoints, type CheckDef, type CheckpointSystem } from './check
 import { createCollision, type Collision } from './collision';
 import { createControlRoom } from './controlroom';
 import { createEntrance, FIRE_SPOTS, GATE } from './entrance';
-import { addColumn, addFlash, addMixer, addReactor, Kit } from './equipment';
+import { Kit } from './equipment';
+import { fenceRun } from './fence';
 import { createFx } from './fx';
+import { buildUnits } from './units';
 import {
   column55b,
   columns55aNorth,
   columns55aSouth,
-  flashes55b,
-  mixers,
+  FENCE,
   pads,
-  reactors53,
-  reactors55b,
   roads,
   signs,
   spawn,
@@ -32,6 +31,7 @@ import {
   zones,
   type Rect,
 } from './layout';
+import { rect } from './layout';
 import { mats } from './materials';
 import { terrainMesh } from './terrain';
 
@@ -84,63 +84,44 @@ export function buildWorld(): World {
   for (const grate of drains()) {
     batch.box(mats.steelDark, grate.x, 0.2, grate.z, 0.7, 0.04, 1.4, 'none');
   }
-  centerline(batch, roads[0]);
-  centerline(batch, roads[2]);
+  for (const i of [0, 2, 5, 3]) centerline(batch, roads[i]);
 
   const sdc = createControlRoom(batch, col);
   group.add(sdc.object);
   const entrance = createEntrance(batch, col);
   group.add(entrance.object);
-  hall(batch, col, zones.vestiaires, 3.6, 'e');
-  hall(batch, col, zones.unit58b, 6.4, 's');
-  hall(batch, col, zones.chaufferie, 11, 's');
-  const stack = {
-    x: (zones.chaufferie.minX + zones.chaufferie.maxX) / 2,
-    z: zones.chaufferie.minZ + 4,
-    h: 22,
-  };
-  batch.cyl(mats.steelDark, stack.x, stack.h / 2, stack.z, 1.15, stack.h, 8, 'cast');
-  col.addCyl(stack.x, stack.z, 1.15, 0, stack.h);
-  tank(batch, col, zones.chaufferie.minX + 4, zones.chaufferie.maxZ + 3.2, 2.4, 5.5, mats.tank);
-  tank(batch, col, zones.chaufferie.maxX - 4, zones.chaufferie.maxZ + 3.2, 2.4, 5.5, mats.tankBlue);
-  vessel(batch, col, zones.colonne, 2.3);
+
+  // perimeter fence (the south run, with the gate, is built by entrance.ts)
+  fenceRun(batch, col, FENCE.minX, FENCE.minZ, FENCE.maxX, FENCE.minZ);
+  fenceRun(batch, col, FENCE.minX, FENCE.minZ, FENCE.minX, FENCE.maxZ);
+  fenceRun(batch, col, FENCE.maxX, FENCE.minZ, FENCE.maxX, FENCE.maxZ);
+
+  // lab sample store: the tall narrow block of the sketch is the visitable lab
+  // (visits.ts, north part) plus this closed annex on its south side
+  hall(batch, col, rect('Réserve labo', zones.labo.minX, zones.labo.maxX, zones.labo.maxZ - 12, zones.labo.maxZ), 4.2, 'e');
+
+  // flare stack and tank farm on the free ground west of the pit
+  const stack = { x: -40, z: -58, h: 26 };
+  batch.cyl(mats.concreteDark, stack.x, 0.4, stack.z, 2.2, 0.8, 8, 'receive');
+  batch.cyl(mats.steelDark, stack.x, stack.h / 2, stack.z, 0.9, stack.h, 8, 'cast');
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2;
+    batch.beam(mats.steelDark, stack.x + Math.cos(a) * 2.8, 0.2, stack.z + Math.sin(a) * 2.8, stack.x + Math.cos(a) * 0.7, stack.h * 0.6, stack.z + Math.sin(a) * 0.7, 0.18, 0.18, 'cast');
+    col.addCyl(stack.x + Math.cos(a) * 2.8, stack.z + Math.sin(a) * 2.8, 0.3, 0, 3);
+  }
+  col.addCyl(stack.x, stack.z, 1.4, 0, stack.h);
+  slab(batch, mats.concrete, rect('Parc bacs', -54, -26, -50, -34), 0.18, 0.1, 'receive');
+  col.addFloor(-54, -26, -50, -34, 0.19);
+  tank(batch, col, -47, -42, 4.2, 7.5, mats.tank);
+  tank(batch, col, -34, -42, 4.2, 7.5, mats.tankBlue);
+  railLoop(batch, col, -54, -26, -50, -34, true);
 
   buildPit(batch, col, zones.pit);
   const kit = new Kit();
-  for (const gear of mixers) addMixer(kit, col, gear);
-  for (const gear of reactors53) addReactor(kit, col, gear);
-  for (const row of [columns55aSouth, columns55aNorth]) {
-    for (const gear of row) addColumn(kit, col, gear);
-    for (let i = 0; i < row.length - 1; i++) {
-      const a = row[i];
-      const b = row[i + 1];
-      kit.cyl(mats.pipeOrange, (a.x + b.x) / 2, 10, a.z, 0.22, Math.abs(b.x - a.x) - 3.2, 'x');
-    }
-  }
-  for (const gear of reactors55b) addReactor(kit, col, gear);
-  for (const gear of flashes55b) addFlash(kit, col, gear);
-  addColumn(kit, col, column55b, 18);
-  hall(batch, col, zones.poste53b, 4.2, 'w');
-  hall(batch, col, {
-    name: 'poste',
-    minX: zones.postes.minX,
-    maxX: zones.postes.minX + 6,
-    minZ: zones.postes.minZ,
-    maxZ: zones.postes.maxZ,
-  }, 3.4, 's');
-  hall(batch, col, {
-    name: 'poste-2',
-    minX: zones.postes.maxX - 7,
-    maxX: zones.postes.maxX,
-    minZ: zones.postes.minZ + 1,
-    maxZ: zones.postes.maxZ - 1,
-  }, 3.4, 's');
+  signGroup.add(buildUnits(batch, kit, col));
 
   for (const label of signs) placeSign(signGroup, label);
-  for (let i = 0; i < 8; i++) {
-    const t = i / 7;
-    lamp(batch, roads[0].minX + (roads[0].maxX - roads[0].minX) / 2 - 3.2, roads[0].minZ + (roads[0].maxZ - roads[0].minZ) * t);
-  }
+  for (const pt of lampPoints()) lamp(batch, pt.x, pt.z);
 
   batch.build(group);
   kit.build(group);
@@ -281,14 +262,6 @@ function tank(
   col.addCyl(x, z, radius, 0, height);
 }
 
-function vessel(batch: Batcher, col: Collision, rect: Rect, radius: number): void {
-  const x = (rect.minX + rect.maxX) / 2;
-  const z = (rect.minZ + rect.maxZ) / 2;
-  const length = Math.max(4, rect.maxZ - rect.minZ - 1);
-  batch.cyl(mats.steel, x, radius + 0.4, z, radius, length, 8, 'cast', 'z');
-  col.addBox(x - radius, x + radius, 0, radius * 2 + 0.4, z - length / 2, z + length / 2);
-}
-
 function buildPit(batch: Batcher, col: Collision, rect: Rect): void {
   const depth = PIT_DEPTH;
   batch.box(
@@ -324,6 +297,14 @@ function buildPit(batch: Batcher, col: Collision, rect: Rect): void {
     const y = -depth * (0.18 + step * 0.7);
     batch.box(mats.concrete, (rect.minX + rect.maxX) / 2, y, (z0 + z1) / 2, rect.maxX - rect.minX - 2, 0.35, z1 - z0, 'none');
   }
+  // service ladder on the east wall, with a hooped top
+  {
+    const lx = rect.maxX - t - 0.14;
+    const lz = (rect.minZ + rect.maxZ) / 2;
+    for (const dz of [-0.24, 0.24]) batch.box(mats.lineYellow, lx, -depth / 2 + 0.6, lz + dz, 0.06, depth + 1.2, 0.06, 'none');
+    for (let y = -depth + 0.9; y < 1.0; y += 0.3) batch.box(mats.steelDark, lx, y, lz, 0.04, 0.04, 0.48, 'none');
+    for (let y = 0.3; y < 1.3; y += 0.4) batch.box(mats.lineYellow, lx - 0.4, y, lz, 0.05, 0.05, 0.7, 'none');
+  }
   railLoop(batch, col, rect.minX - 0.4, rect.maxX + 0.4, rect.minZ - 0.4, rect.maxZ + 0.4);
   col.addBox(rect.minX + 0.6, rect.maxX - 0.6, 0.2, 2.5, rect.minZ + 0.6, rect.maxZ - 0.6);
 }
@@ -342,7 +323,7 @@ function boxWall(
   col.addBox(x0, x1, -depth, 0.4, z0, z1);
 }
 
-function railLoop(batch: Batcher, col: Collision, x0: number, x1: number, z0: number, z1: number): void {
+function railLoop(batch: Batcher, col: Collision, x0: number, x1: number, z0: number, z1: number, openSouth = false): void {
   const y = 1.05;
   const seg = (ax: number, az: number, bx: number, bz: number) => {
     batch.beam(mats.lineYellow, ax, y, az, bx, y, bz, 0.08, 0.08, 'none');
@@ -350,7 +331,11 @@ function railLoop(batch: Batcher, col: Collision, x0: number, x1: number, z0: nu
     col.addBox(Math.min(ax, bx) - 0.2, Math.max(ax, bx) + 0.2, 0.4, 1.3, Math.min(az, bz) - 0.2, Math.max(az, bz) + 0.2);
   };
   seg(x0, z0, x1, z0);
-  seg(x0, z1, x1, z1);
+  if (openSouth) {
+    const m = (x0 + x1) / 2;
+    seg(x0, z1, m - 1.6, z1);
+    seg(m + 1.6, z1, x1, z1);
+  } else seg(x0, z1, x1, z1);
   seg(x0, z0, x0, z1);
   seg(x1, z0, x1, z1);
   const posts = 6;
@@ -367,15 +352,16 @@ function lamp(batch: Batcher, x: number, z: number): void {
 }
 
 function puddles(): { x: number; y: number; z: number; w: number; d: number }[] {
-  const road = roads[0];
-  const cx = (road.minX + road.maxX) / 2;
+  const avenue = roads[0];
+  const cx = (avenue.minX + avenue.maxX) / 2;
   return [
     { x: cx + 1.4, y: 0.11, z: 18, w: 1.5, d: 0.8 },
-    { x: cx - 1.1, y: 0.11, z: 52, w: 1.2, d: 1.6 },
-    { x: zones.mixte.minX + 8, y: 0.21, z: zones.mixte.minZ + 6, w: 1.4, d: 0.9 },
+    { x: cx - 1.1, y: 0.11, z: -40, w: 1.2, d: 1.6 },
+    { x: -40.6, y: 0.11, z: 52, w: 1.6, d: 1.0 },
+    { x: -63.2, y: 0.11, z: -30, w: 1.0, d: 1.7 },
+    { x: zones.mixte.minX + 8, y: 0.21, z: zones.mixte.maxZ - 3, w: 1.4, d: 0.9 },
     { x: zones.distillation.minX + 10, y: 0.21, z: zones.distillation.maxZ - 3, w: 1.8, d: 0.9 },
-    { x: zones.synthese.minX + 12, y: 0.21, z: zones.synthese.maxZ - 4, w: 1.5, d: 1 },
-    { x: (zones.chaufferie.minX + zones.chaufferie.maxX) / 2 + 2, y: 0.21, z: zones.chaufferie.maxZ - 2, w: 1.6, d: 0.8 },
+    { x: zones.synthese.minX + 12, y: 0.21, z: zones.synthese.maxZ - 2, w: 1.5, d: 1 },
   ];
 }
 
@@ -386,21 +372,21 @@ function drains(): { x: number; z: number }[] {
     { x: road.minX + 12, z: cz },
     { x: (road.minX + road.maxX) / 2, z: cz },
     { x: road.maxX - 14, z: cz },
+    { x: 23, z: -20 },
+    { x: -63, z: 20 },
   ];
 }
 
+/** Street lamps: along the central avenue, the south street and the west lane. */
 function lampPoints(): { x: number; y: number; z: number }[] {
   const list: { x: number; y: number; z: number }[] = [];
   const avenue = roads[0];
-  for (let i = 0; i < 8; i++) {
-    const t = i / 7;
-    list.push({
-      x: avenue.minX + (avenue.maxX - avenue.minX) / 2 - 3.2,
-      y: 4.5,
-      z: avenue.minZ + (avenue.maxZ - avenue.minZ) * t,
-    });
-  }
-  return list;
+  for (let i = 0; i < 8; i++) list.push({ x: avenue.minX - 0.6, y: 4.5, z: avenue.minZ + 4 + ((avenue.maxZ - avenue.minZ - 8) * i) / 7 });
+  const south = roads[2];
+  for (let i = 0; i < 7; i++) list.push({ x: south.minX + 10 + ((south.maxX - south.minX - 20) * i) / 6, y: 4.5, z: south.minZ - 0.6 });
+  const west = roads[4];
+  for (let i = 0; i < 5; i++) list.push({ x: west.maxX + 0.6, y: 4.5, z: west.minZ + 6 + ((west.maxZ - west.minZ - 18) * i) / 4 });
+  return list.filter((p) => !blockedByValve(p.x, p.z, 2));
 }
 
 function blockedByValve(x: number, z: number, reach: number): boolean {

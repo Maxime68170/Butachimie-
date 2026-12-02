@@ -22,6 +22,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBuffer, INTERP_DELAY, pushSample, sampleAt, type Sample } from '../../shared/interp.mjs';
 import { brandLogo } from './brand';
 import type { Collision, VehicleBox } from './collision';
+import { zones } from './layout';
 
 export const CAR_COUNT = 3;
 /** Seat 0 is the driver (left, France), 1 front passenger, 2 and 3 rear bench. */
@@ -31,10 +32,11 @@ export const SEATS = [
   { x: 0.42, z: -0.72 },
   { x: -0.42, z: -0.72 },
 ];
+/** Parked in front of the LEC (south side), either side of its airlock. */
 export const PARKING = [
-  { x: -71.8, z: 64.6, yaw: Math.PI + 0.07 },
-  { x: -67.3, z: 65.0, yaw: Math.PI - 0.05 },
-  { x: -53.6, z: 64.7, yaw: Math.PI + 0.03 },
+  { x: zones.sdc.minX + 7.3, z: zones.sdc.maxZ + 5.7, yaw: Math.PI + 0.07 },
+  { x: zones.sdc.minX + 11.8, z: zones.sdc.maxZ + 6.1, yaw: Math.PI - 0.05 },
+  { x: zones.sdc.minX + 25.5, z: zones.sdc.maxZ + 5.8, yaw: Math.PI + 0.03 },
 ];
 const COLORS = [0xf1f3f4, 0xf2c300, 0x0b1c9a];
 const MAX_FWD = 13.5;

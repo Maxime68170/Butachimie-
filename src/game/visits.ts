@@ -39,14 +39,20 @@ const F = 0.1;
 const DOOR_W = 3.0;
 const DOOR_H = 2.7;
 
-function room(id: VisitId, title: string, cx: number): VisitRoom {
-  return { id, title, cx, minX: cx - W / 2, maxX: cx + W / 2, minZ: Z0, maxZ: Z0 + D };
+function room(id: VisitId, title: string, cx: number, z0 = Z0): VisitRoom {
+  return { id, title, cx, minX: cx - W / 2, maxX: cx + W / 2, minZ: z0, maxZ: z0 + D };
 }
 
+/**
+ * Plan d'implantation : LABO en haut à gauche (sa partie visitable au nord,
+ * la réserve d'échantillons accolée au sud la rend haute et étroite), la
+ * CAFÉTÉRIA juste dessous, les VESTIAIRES plus bas. Portes au nord, sur
+ * l'allée ouest.
+ */
 export const VISITS: VisitRoom[] = [
-  room('labo', 'LABO', -70),
-  room('vestiaires', 'VESTIAIRES', -50),
-  room('cantine', 'CANTINE', -30),
+  room('labo', 'LABO', -73.6, -62),
+  room('vestiaires', 'VESTIAIRES', -73.6, 4),
+  room('cantine', 'CAFÉTÉRIA', -73.6, -22),
 ];
 
 /** Room (interior) the point lies in, or null. */

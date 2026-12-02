@@ -31,7 +31,7 @@ import { createPlayer } from './player';
 import { createRemotes } from './remotes';
 import { insideControl, SDC_DOORS } from './controlroom';
 import { createVisits, visitAt, VISITS, type Visits } from './visits';
-import { bounds, pads, roads, spawn as mapSpawn, zones } from './layout';
+import { bounds, FENCE, pads, roads, spawn as mapSpawn, zones } from './layout';
 import { buildWorld } from './plant';
 import { clearSave, loadLookCode, loadSave, writeLookCode } from './save';
 import { aimFill, createAtmosphere } from './sky';
@@ -80,7 +80,9 @@ export type DebugAPI = {
   place: (x: number, y: number, z: number, yaw?: number) => void;
   setLook: (yaw: number) => void;
   frame: (pitch: number, look: number, dist: number) => void;
-  overview: (x: number | null, z?: number, height?: number) => void;
+  overview: (x: number | null, z?: number, height?: number, fov?: number) => void;
+  /** Flood-fill walkable ground from a point; distance from each valve to the nearest reachable cell. */
+  reach: (x: number, z: number) => { cells: number; valves: Array<{ id: string; d: number }>; spots: Record<string, boolean> };
   setMenuYaw: (yaw: number) => void;
   dismiss: () => void;
   setMission: (seconds: number) => void;
@@ -118,7 +120,8 @@ export class Game {
   private playing = false;
   private hours = 17.35;
   private camYaw = 0;
-  private overview: { x: number; z: number; h: number } | null = null;
+  private overview: { x: number; z: number; h: number; fov: number } | null = null;
+  private baseFov = 58;
   private followYaw = 0;
   private lookYaw = 0;
   private lookYawTarget = 0;
@@ -191,6 +194,7 @@ export class Game {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.setPixelRatio(this.pr);
     this.camera = new PerspectiveCamera(mobile ? 66 : 58, 1, 0.08, 420);
+    this.baseFov = this.camera.fov;
     this.resize();
     this.scene.add(this.world.group);
     this.scene.add(this.fire);
@@ -366,8 +370,69 @@ export class Game {
           this.camYaw = this.followYaw + this.lookYaw;
           this.shotSnap = true;
         },
-        overview: (x: number | null, z = 0, height = 60) => {
-          this.overview = x === null ? null : { x, z, h: height };
+        overview: (x: number | null, z = 0, height = 60, fov = 0) => {
+          this.overview = x === null ? null : { x, z, h: height, fov };
+          // a narrow field of view from high up gives a near-orthographic plan view
+          this.camera.fov = x !== null && fov > 0 ? fov : this.baseFov;
+          this.camera.far = x !== null ? Math.max(420, height + 60) : 420;
+          this.camera.near = x !== null ? Math.max(0.08, height - 80) : 0.08;
+          this.camera.updateProjectionMatrix();
+        },
+        reach: (sx: number, sz: number) => {
+          const col = this.world.collision;
+          const S = 0.4;
+          const x0 = FENCE.minX - 30;
+          const z0 = FENCE.minZ - 6;
+          const nx = Math.ceil((FENCE.maxX - FENCE.minX + 60) / S);
+          const nz = Math.ceil((FENCE.maxZ - FENCE.minZ + 50) / S);
+          const seen = new Uint8Array(nx * nz);
+          const feet = new Float32Array(nx * nz);
+          const q: number[] = [];
+          const start = Math.round((sx - x0) / S) + Math.round((sz - z0) / S) * nx;
+          seen[start] = 1;
+          feet[start] = col.support(sx, sz, 0.3, false);
+          q.push(start);
+          let cells = 0;
+          while (q.length) {
+            const c = q.pop() as number;
+            cells += 1;
+            const cx = c % nx;
+            const cz = (c - cx) / nx;
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const ix = cx + dx;
+              const iz = cz + dz;
+              if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) continue;
+              const n = ix + iz * nx;
+              if (seen[n]) continue;
+              const wx = x0 + ix * S;
+              const wz = z0 + iz * S;
+              const fy = col.support(wx, wz, feet[c], false);
+              if (fy < feet[c] - 0.6 || col.blocked(wx, wz, fy)) continue;
+              seen[n] = 1;
+              feet[n] = fy;
+              q.push(n);
+            }
+          }
+          const ok = (x: number, z: number) => {
+            const ix = Math.round((x - x0) / S);
+            const iz = Math.round((z - z0) / S);
+            return ix >= 0 && iz >= 0 && ix < nx && iz < nz && seen[ix + iz * nx] === 1;
+          };
+          const valves = this.world.checkpoints.defs.map((d) => {
+            let best = 99;
+            for (let ix = -6; ix <= 6; ix++) {
+              for (let iz = -6; iz <= 6; iz++) {
+                const x = d.x + ix * S;
+                const z = d.z + iz * S;
+                if (ok(x, z)) best = Math.min(best, Math.hypot(x - d.x, z - d.z));
+              }
+            }
+            return { id: d.id, d: Math.round(best * 100) / 100 };
+          });
+          const spots: Record<string, boolean> = {};
+          for (const v of VISITS) spots[`porte-${v.id}`] = ok((v.minX + v.maxX) / 2, v.minZ - 1.2);
+          for (const [k, d] of Object.entries(SDC_DOORS) as Array<[string, { x: number; z: number }]>) spots[`lec-${k}`] = ok(d.x, d.z);
+          return { cells, valves, spots };
         },
         setMenuYaw: (yaw: number) => {
           this.menuYaw = yaw;
@@ -924,6 +989,10 @@ export class Game {
       this.updateCamera(dt);
       const focus = this.scratch.set(this.player.x, this.player.y + 1.2, this.player.z);
       this.atmosphere.update(this.hours, focus, dt);
+      if (this.overview && this.scene.fog && 'far' in this.scene.fog) {
+        this.scene.fog.near = 5000;
+        this.scene.fog.far = 9000;
+      }
       aimFill(this.atmosphere.fill, this.camera.position, focus);
       this.world.update(dt, this.atmosphere.night);
       this.graphics.syncShadows(this.atmosphere.sun, focus.y);
@@ -1089,7 +1158,7 @@ export class Game {
     ctx.fillStyle = '#6d7870';
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#8d949c';
-    fill(bounds.minX + 6, bounds.maxX - 6, bounds.minZ + 6, bounds.maxZ - 8);
+    fill(FENCE.minX, FENCE.maxX, FENCE.minZ, FENCE.maxZ);
     ctx.fillStyle = '#b7bdc4';
     for (const pad of pads) fill(pad.minX, pad.maxX, pad.minZ, pad.maxZ);
     ctx.fillStyle = '#3a4046';
@@ -1097,11 +1166,27 @@ export class Game {
     ctx.fillStyle = '#1a4c56';
     fill(zones.pit.minX, zones.pit.maxX, zones.pit.minZ, zones.pit.maxZ);
     ctx.fillStyle = '#5c656e';
-    for (const zone of [zones.sdc, zones.chaufferie, zones.synthese, zones.distillation, zones.mixte]) {
-      fill(zone.minX, zone.maxX, zone.minZ, zone.maxZ);
-    }
+    const units = [zones.sdc, zones.synthese, zones.distillation, zones.mixte1, zones.mixte2, zones.labo];
+    for (const zone of units) fill(zone.minX, zone.maxX, zone.minZ, zone.maxZ);
+    ctx.strokeStyle = '#2b3036';
+    ctx.lineWidth = 1;
+    for (const zone of units) ctx.strokeRect(px(zone.minX), py(zone.minZ), px(zone.maxX) - px(zone.minX), py(zone.maxZ) - py(zone.minZ));
     ctx.fillStyle = '#4a78b8';
     for (const v of VISITS) fill(v.minX, v.maxX, v.minZ, v.maxZ);
+    if (w >= 140) {
+      ctx.fillStyle = 'rgba(244, 241, 234, 0.85)';
+      ctx.font = '700 9px Barlow, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const label = (t: string, r: { minX: number; maxX: number; minZ: number; maxZ: number }) =>
+        ctx.fillText(t, px((r.minX + r.maxX) / 2), py((r.minZ + r.maxZ) / 2));
+      label('LEC', zones.sdc);
+      label('55B', zones.synthese);
+      label('55A', zones.distillation);
+      label('53A', zones.mixte1);
+      label('53ST', zones.mixte2);
+      label('6000', zones.pit);
+    }
     if (!this.free) for (let i = 0; i < this.world.checkpoints.defs.length; i++) {
       const d = this.world.checkpoints.defs[i];
       const done = this.world.checkpoints.collected[i];

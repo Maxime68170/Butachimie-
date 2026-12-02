@@ -22,6 +22,7 @@ import { createCharacter, type Character } from './character';
 import { columns55aSouth } from './layout';
 import { addMoustache, enhance, type Extras } from './persona';
 import { CREW } from './picket';
+import { GUARD } from './entrance';
 
 export type Pt = { x: number; z: number };
 
@@ -49,7 +50,6 @@ export type Life = {
   triggerForeman: () => void;
 };
 
-const PILLAR = 4.1;
 const dist = (a: Pt, x: number, z: number) => Math.hypot(a.x - x, a.z - z);
 
 function std(color: number, rough = 0.7): MeshStandardMaterial {
@@ -72,7 +72,7 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
   let clock = 0;
 
   // ----- gate guard, standing in front of the guard post
-  const guardAt: Pt = { x: spots.gate.x + PILLAR + 2.3 - 1.9, z: spots.gate.z - 3.4 + 1.35 + 1.1 };
+  const guardAt: Pt = { x: GUARD.x + 4.0 + 0.9, z: GUARD.z + 1.2 };
   const guard = createCharacter({
     simple: true,
     gear: false,
@@ -83,7 +83,7 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
     vest: std(0xe8f20a, 0.7),
   });
   guard.root.position.set(guardAt.x, 0, guardAt.z);
-  guard.setYaw(0.6);
+  guard.setYaw(0.35);
   object.add(guard.root);
   let guardTalk = 0;
 
@@ -251,7 +251,7 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
   object.add(truck);
   const truckX = spots.gate.x;
   const truckStop = spots.gate.z - 9;
-  const truckFar = spots.gate.z - 40;
+  const truckFar = spots.gate.z - 15; // appears on the south street, behind the LEC parking
   let truckState: 'idle' | 'in' | 'wait' | 'out' = 'idle';
   let truckZ = truckFar;
   let truckWait = 0;

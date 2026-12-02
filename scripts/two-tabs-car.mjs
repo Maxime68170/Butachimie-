@@ -39,7 +39,7 @@ try {
   await wait(1500);
 
   // A boards car 0 as driver
-  await a.evaluate(() => { window.__nordchim.place(-71.8, 0, 68.4, Math.PI); });
+  await a.evaluate(() => { window.__nordchim.place(-42.7, 0, 47.5, Math.PI); });
   await wait(800);
   await a.evaluate(() => window.__nordchim.use());
   await b.waitForFunction(() => window.__nordchim.cars()[0].seats[0] !== null, { timeout: 8000 });
@@ -80,7 +80,7 @@ try {
   await b.evaluate(() => window.__nordchim.use());
   await a.waitForFunction(() => window.__nordchim.cars()[0].seats.every((s) => s === null), { timeout: 8000 });
   // A re-enters, then A's tab closes: the seat must be freed server-side for B
-  await a.evaluate(() => { window.__nordchim.place(-71.8, 0, 68.4, Math.PI); });
+  await a.evaluate(() => { window.__nordchim.place(-42.7, 0, 47.5, Math.PI); });
   await wait(500);
   await a.evaluate(() => window.__nordchim.use());
   await b.waitForFunction(() => window.__nordchim.cars().some((c) => c.seats.some(Boolean)), { timeout: 8000 });

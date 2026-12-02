@@ -17,6 +17,8 @@ import type { Collision } from './collision';
 import { mats, signTextures } from './materials';
 import { createPicket } from './picket';
 import { createTireFires } from './tirefire';
+import { fenceRun } from './fence';
+import { FENCE, GATE_AT } from './layout';
 
 /**
  * Plant entrance, south end of avenue 13. Players start outside, in front of it:
@@ -25,8 +27,12 @@ import { createTireFires } from './tirefire';
  * road (about 3.8 m) stays free to walk in.
  */
 
-export const GATE = { x: 7.38, z: 57.0 };
-const PILLAR = 4.1;
+export const GATE = { x: GATE_AT.x, z: GATE_AT.z };
+export const PILLAR = 4.1;
+/** Guard post: glazed lodge west of the gate, inside the fence. */
+const GUARD_W = 8.0;
+const GUARD_D = 5.2;
+export const GUARD = { x: GATE_AT.x - PILLAR - 1.6 - GUARD_W / 2, z: GATE_AT.z - 1.2 - GUARD_D / 2 };
 
 /** The two burning tire piles of the picket (world coordinates). */
 export const FIRE_SPOTS = [
@@ -109,9 +115,9 @@ export function createEntrance(batch: Batcher, col: Collision): Entrance {
 
   // ----- sliding gate, parked open on the west side, with its track
   const leafW = 6.2;
-  const leafX = gx - PILLAR - 0.6 - leafW / 2;
+  const leafX = gx + PILLAR + 0.6 + leafW / 2;
   const leafZ = gz + 0.55;
-  box(steelFrame, gx - 2, 0.06, leafZ, 22, 0.1, 0.16, 'none');
+  box(steelFrame, gx + 2, 0.06, leafZ, 22, 0.1, 0.16, 'none');
   box(steelFrame, leafX, 0.2, leafZ, leafW, 0.12, 0.1, 'none');
   box(steelFrame, leafX, 2.0, leafZ, leafW, 0.12, 0.1, 'none');
   box(steelFrame, leafX - leafW / 2 + 0.05, 1.1, leafZ, 0.1, 1.9, 0.1, 'none');
@@ -121,25 +127,15 @@ export function createEntrance(batch: Batcher, col: Collision): Entrance {
   for (const k of [-1, 1]) box(steelFrame, leafX + k * leafW * 0.38, 0.12, leafZ, 0.3, 0.2, 0.2, 'none');
   col.addBox(leafX - leafW / 2, leafX + leafW / 2, 0, 2.1, leafZ - 0.1, leafZ + 0.1);
 
-  // ----- fence wings
-  const fence = (x0: number, x1: number) => {
-    const len = x1 - x0;
-    const mid = (x0 + x1) / 2;
-    box(steelFrame, mid, 2.0, gz, len, 0.08, 0.06, 'none');
-    box(steelFrame, mid, 1.0, gz, len, 0.06, 0.05, 'none');
-    box(steelFrame, mid, 0.15, gz, len, 0.08, 0.06, 'none');
-    for (let x = x0; x <= x1 + 0.01; x += 2.5) box(steelFrame, x, 1.1, gz, 0.12, 2.2, 0.12, 'cast');
-    for (let x = x0 + 0.2; x < x1; x += 0.3) box(mats.steelDark, x, 1.08, gz, 0.02, 1.9, 0.02, 'none');
-    col.addBox(x0, x1, 0, 2.2, gz - 0.08, gz + 0.08);
-  };
-  fence(gx - PILLAR - 0.45 - 17, gx - PILLAR - 0.45);
-  fence(gx + PILLAR + 0.45, gx + PILLAR + 0.45 + 13);
+  // ----- south fence of the plant, both sides of the gate
+  fenceRun(batch, col, FENCE.minX, gz, gx - PILLAR - 0.45, gz);
+  fenceRun(batch, col, gx + PILLAR + 0.45, gz, FENCE.maxX, gz);
   // hanging banner on the west fence
   const fenceBanner = new Mesh(
     new PlaneGeometry(5.6, 0.95),
     plate(['CGT BUTACHIMIE  ·  NON AUX FERMETURES'], '#d40c18', '#ffffff', 1024, 170),
   );
-  fenceBanner.position.set(gx - PILLAR - 9, 1.5, gz + 0.62);
+  fenceBanner.position.set(gx + PILLAR + 12, 1.5, gz + 0.12);
   object.add(fenceBanner);
   // lamp posts on both sides
   for (const side of [-1, 1]) {
@@ -150,12 +146,12 @@ export function createEntrance(batch: Batcher, col: Collision): Entrance {
     col.addCyl(lx, gz + 1.6, 0.12, 0, 6.4);
   }
 
-  // ----- guard post (inside, east of the road) with glass, desk, lit interior
-  const hx = gx + PILLAR + 2.3;
-  const hz = gz - 3.4;
-  const hw = 2.7;
-  const hd = 2.7;
-  const hh = 2.6;
+  // ----- guard post (inside, west of the gate, in the bottom-left corner of the sketch) with glass, desk, lit interior
+  const hw = GUARD_W;
+  const hd = GUARD_D;
+  const hh = 2.9;
+  const hx = GUARD.x;
+  const hz = GUARD.z;
   box(concrete, hx, 0.09, hz, hw + 0.4, 0.18, hd + 0.4, 'receive');
   box(mats.whitePaint, hx, 0.18 + 0.45, hz - hd / 2 + 0.05, hw, 0.9, 0.1, 'receive');
   box(mats.whitePaint, hx, 0.18 + 0.45, hz + hd / 2 - 0.05, hw, 0.9, 0.1, 'receive');
@@ -190,15 +186,15 @@ export function createEntrance(batch: Batcher, col: Collision): Entrance {
   col.addBox(hx - hw / 2 - 0.1, hx + hw / 2 + 0.1, 0, hh, hz - hd / 2 - 0.1, hz + hd / 2 + 0.1);
   // signs on the post
   const gardePlate = new Mesh(new PlaneGeometry(1.9, 0.5), plate(['POSTE DE GARDE'], '#001489', '#faca30', 512, 140));
-  gardePlate.position.set(hx - hw / 2 - 0.08, 2.9, hz);
-  gardePlate.rotation.y = -Math.PI / 2;
+  gardePlate.position.set(hx + hw / 2 + 0.08, 3.2, hz);
+  gardePlate.rotation.y = Math.PI / 2;
   const gardePlate2 = gardePlate.clone();
-  gardePlate2.position.set(hx, 2.9, hz + hd / 2 + 0.46);
-  gardePlate2.rotation.y = 0;
-  object.add(gardePlate, gardePlate2);
+  gardePlate2.position.set(hx, 3.2, hz - hd / 2 - 0.46);
+  gardePlate2.rotation.y = Math.PI;
+    object.add(gardePlate, gardePlate2);
 
   // ----- barrier, raised
-  const bx = gx + PILLAR - 0.7;
+  const bx = gx - PILLAR + 0.7;
   const bz = gz - 3.4;
   box(mats.red, bx, 0.55, bz, 0.4, 1.1, 0.4, 'cast');
   box(warm, bx, 1.16, bz, 0.2, 0.08, 0.2, 'none');
@@ -212,9 +208,9 @@ export function createEntrance(batch: Batcher, col: Collision): Entrance {
   const arm = new Mesh(new BoxGeometry(4.6, 0.12, 0.12), new MeshStandardMaterial({ map: stripe, roughness: 0.5 }));
   const armPivot = new Group();
   armPivot.position.set(bx, 1.05, bz);
-  arm.position.set(-2.3, 0, 0);
+  arm.position.set(2.3, 0, 0);
   armPivot.add(arm);
-  armPivot.rotation.z = -1.35;
+  armPivot.rotation.z = 1.35;
   object.add(armPivot);
 
   // ----- crosswalk and entrance panels outside

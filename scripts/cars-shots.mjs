@@ -34,7 +34,7 @@ try {
   await wait(3000);
   await shot('voitures-logo-detail');
   // get in car 0
-  await place(-71.8, 68.4, Math.PI, 0.3, 6);
+  await place(-42.7, 47.5, Math.PI, 0.3, 6);
   await wait(1000);
   console.log('near prompt', await api(() => document.getElementById('use').textContent + ' hidden=' + document.getElementById('use').hidden));
   await api(() => window.__nordchim.use());
