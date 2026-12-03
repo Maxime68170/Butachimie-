@@ -64,7 +64,6 @@ const RUNWAY_CX = (RUNWAY.minX + RUNWAY.maxX) / 2;
 const CRUISE = 34;
 const MIN_FLY = 11;
 const CEIL = 78;
-const GRAVITY = 22;
 const GEAR_Y = 0.62;
 
 function mat(color: number, rough = 0.55, metal = 0.12): MeshStandardMaterial {
@@ -345,7 +344,9 @@ export function createAirfield(_world: Collision): Airfield {
 
   function place(): void {
     craft.root.position.set(st.x, st.y, st.z);
-    craft.root.rotation.set(st.pitch, st.yaw, st.roll, 'YXZ');
+    // st.pitch > 0 = nose up, st.roll > 0 = bank right. Three.js YXZ uses the
+    // opposite sign on X (and Z at identity), so the visual follows the flight path.
+    craft.root.rotation.set(-st.pitch, st.yaw, -st.roll, 'YXZ');
     const rate = st.flying ? 28 + st.speed * 1.4 : 6 + Math.abs(st.speed) * 1.6;
     craft.prop.rotation.z = st.spin;
     void rate;
@@ -452,17 +453,21 @@ export function createAirfield(_world: Collision): Airfield {
             st.pitch = pullUp ? Math.max(0.18, pitchIn * 0.4) : 0.2;
           }
         } else {
+          // Stick up / Z / pad up = nose up; stick right = bank and turn right
+          // (same sense as taxi, and as the camera behind the plane).
           const wantPitch = pitchIn * 0.62;
-          const wantRoll = -stick * 0.7;
-          st.pitch += (wantPitch - st.pitch) * Math.min(1, 2.4 * h);
+          const wantRoll = stick * 0.7;
+          const level = Math.abs(pitchIn) < 0.1 ? 3.6 : 2.6;
+          st.pitch += (wantPitch - st.pitch) * Math.min(1, level * h);
           st.roll += (wantRoll - st.roll) * Math.min(1, 3 * h);
           st.yaw += -st.roll * 0.9 * h * (0.6 + Math.min(1, st.speed / CRUISE));
           const target = CRUISE * (0.62 + 0.36 * power + Math.max(0, -st.pitch) * 0.25);
           st.speed += (target - st.speed) * Math.min(1, 0.55 * h);
           if (st.speed < MIN_FLY) st.speed += (MIN_FLY - st.speed) * 0.4 * h;
-          // non-punitive stall: sink, keep control
+          // Lift holds altitude at cruise with throttle; sink only if slow (stall is soft).
           const stall = st.speed < 14 ? (14 - st.speed) / 14 : 0;
-          const climb = Math.sin(st.pitch) * st.speed - GRAVITY * (0.28 + stall * 1.4);
+          const lift = (st.speed / CRUISE) * (0.65 + 0.35 * Math.max(0.15, power));
+          const climb = Math.sin(st.pitch) * st.speed - 8 * (1 - Math.min(1.15, lift)) - 12 * stall;
           st.y += climb * h;
           st.x += Math.sin(st.yaw) * Math.cos(st.pitch) * st.speed * h;
           st.z += Math.cos(st.yaw) * Math.cos(st.pitch) * st.speed * h;
