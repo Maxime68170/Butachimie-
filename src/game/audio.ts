@@ -67,7 +67,7 @@ export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; sp
   y1: { text: 'YIIIHAAAAA !', lang: 'fr-FR' },
   ck1: { text: "Mais pourtant, j'avais demandé une bouteille d'eau…", lang: 'fr-FR' },
   bg1: { text: 'Mmh, il est trop bon ce burger !', lang: 'fr-FR' },
-  bg2: { text: 'Mais il manque un truc dans ce burger… mais je vois pas quoi.', lang: 'fr-FR' },
+  bg2: { text: "Merde, j'ai oublié de mettre le steak dans le burger !", lang: 'fr-FR' },
   tk1: { text: "Salut les copains ! Aujourd'hui, on est au vestiaire de Butachimie !", lang: 'fr-FR' },
   tk2: { text: 'Likez, abonnez-vous, et partagez la vidéo !', lang: 'fr-FR' },
   tk3: { text: "Attends, je la refais, j'ai mal cadré !", lang: 'fr-FR' },
