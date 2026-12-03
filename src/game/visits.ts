@@ -1364,8 +1364,9 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
         }
       }
     }
-    // the man who forgot the steak in his burger: west chair (south) of the south-east table
-    burgerMan(X(3.9 - 0.68), Z(8.6 + 0.4), X(3.9), Z(8.6 + 0.4));
+    // the man who forgot the steak in his burger: west chair (south) of the north-west table,
+    // opposite the Coke drinker at the drinks machines on the east wall
+    burgerMan(X(-3.9 - 0.68), Z(3.2 + 0.4), X(-3.9), Z(3.2 + 0.4));
     // self-service counter on the west wall
     {
       const x = X(-6.15);
