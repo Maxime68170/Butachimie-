@@ -1,7 +1,8 @@
 /**
  * LOCAL FUMEUR just south of the Restaurette: a small shelter, a giant ashtray,
- * a bench, a few butts, and three colleagues on a smoke break. Light sprite
- * puffs only — no volumetric smoke. Built in world space (not a visit room).
+ * a bench, a few butts, and one colleague on a smoke break (the one who
+ * offers Jeff a cigarette). Light sprite puffs only — no volumetric smoke.
+ * Built in world space (not a visit room).
  */
 import {
   BoxGeometry,
@@ -27,7 +28,7 @@ export type SmokerNpc = {
   r: number;
   h: number;
   character: Character;
-  /** Standing smokers may face the player; sitters stay on the bench. */
+  /** The standing smoker may face the player. */
   turn?: boolean;
 };
 
@@ -233,24 +234,6 @@ export function createSmokers(col: Collision): {
   scatterButts(object, cx, cz + 0.2);
 
   const matSkin = (c: number) => mat(c, 0.6);
-  const sitL = createCharacter({
-    simple: true,
-    gear: false,
-    pose: 'sit',
-    skin: matSkin(0xc68642),
-    cloth: mat(0x3a4a5c, 0.8),
-    hair: mat(0x2a211c, 0.8),
-    shoes: mat(0x15120f, 0.7),
-  });
-  const sitR = createCharacter({
-    simple: true,
-    gear: false,
-    pose: 'sit',
-    skin: matSkin(0xdbb08a),
-    cloth: mat(0x6a3040, 0.75),
-    hair: mat(0x3a2018, 0.8),
-    shoes: mat(0x201810, 0.7),
-  });
   const stand = createCharacter({
     simple: true,
     gear: false,
@@ -261,16 +244,10 @@ export function createSmokers(col: Collision): {
     shoes: mat(0x111111, 0.7),
   });
 
-  const sitLY = { x: cx - 0.85, z: benchZ + 0.05 };
-  const sitRY = { x: cx + 0.7, z: benchZ + 0.05 };
   const standAt = { x: cx - 0.35, z: cz + 0.95 };
-  sitL.root.position.set(sitLY.x, 0, sitLY.z);
-  sitL.setYaw(0.08);
-  sitR.root.position.set(sitRY.x, 0, sitRY.z);
-  sitR.setYaw(-0.12);
   stand.root.position.set(standAt.x, 0, standAt.z);
   stand.setYaw(Math.PI + 0.25);
-  object.add(sitL.root, sitR.root, stand.root);
+  object.add(stand.root);
 
   // Cheap cigarette in the standing smoker's hand area (no hand bone on the simple rig)
   const cig = new Group();
@@ -286,8 +263,6 @@ export function createSmokers(col: Collision): {
   stand.root.add(cig);
 
   const npcs: SmokerNpc[] = [
-    { at: sitLY, voices: ['f1'], r: 5.8, h: 1.45, character: sitL },
-    { at: sitRY, voices: ['f2'], r: 5.8, h: 1.45, character: sitR },
     { at: standAt, voices: ['f3'], r: 5.8, h: 1.75, character: stand, turn: true },
   ];
 
