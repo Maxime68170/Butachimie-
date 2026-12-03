@@ -112,7 +112,7 @@ export function startServer(options = {}) {
         ctx = { code: result.code, id: result.self.id };
         sockets.set(result.self.id, { ws, code: result.code, id: result.self.id });
         if (prev && prev.ws !== ws) prev.ws.close();
-        send(ws, { op: 'hello', room: result.code, self: result.self, peers: result.peers, cars: result.cars });
+        send(ws, { op: 'hello', room: result.code, self: result.self, peers: result.peers, cars: result.cars, plane: result.plane });
         if (msg.op !== 'resume') {
           for (const entry of others(result.code, result.self.id)) {
             send(entry.ws, { op: 'joined', peer: result.self });
@@ -139,6 +139,28 @@ export function startServer(options = {}) {
         const relay = hub.car(ctx.code, ctx.id, msg);
         if (!relay) return;
         ws._carAt = now;
+        for (const entry of others(ctx.code, ctx.id)) send(entry.ws, relay);
+        return;
+      }
+
+      if (ctx && msg.op === 'pilot') {
+        const result = hub.pilot(ctx.code, ctx.id, msg, Date.now());
+        if (!result.ok) {
+          send(ws, { op: 'pilotno' });
+          return;
+        }
+        for (const entry of sockets.values()) {
+          if (entry.code === ctx.code) for (const out of result.msgs) send(entry.ws, out);
+        }
+        return;
+      }
+
+      if (ctx && msg.op === 'plane') {
+        const now = Date.now();
+        if (now - (ws._planeAt ?? 0) < 40) return;
+        const relay = hub.plane(ctx.code, ctx.id, msg);
+        if (!relay) return;
+        ws._planeAt = now;
         for (const entry of others(ctx.code, ctx.id)) send(entry.ws, relay);
         return;
       }

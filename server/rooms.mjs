@@ -1,3 +1,4 @@
+import { PLANE_HOME, PLANE_Y_MAX, PLANE_Y_MIN } from '../shared/plane.mjs';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 8;
 const MAX_ROOMS = 400;
@@ -64,6 +65,52 @@ function carsView(room) {
   return room.cars
     .map((c, i) => ({ i, x: c.x, z: c.z, yaw: c.yaw, set: c.set, seats: [...c.seats] }))
     .filter((c) => c.set || c.seats.some(Boolean));
+}
+
+function makePlane() {
+  return {
+    x: PLANE_HOME.x,
+    y: PLANE_HOME.y,
+    z: PLANE_HOME.z,
+    yaw: PLANE_HOME.yaw,
+    pitch: 0,
+    roll: 0,
+    v: 0,
+    flying: false,
+    pilot: null,
+    claimAt: 0,
+  };
+}
+
+function planeView(room) {
+  const p = room.plane;
+  return {
+    x: p.x, y: p.y, z: p.z, yaw: p.yaw,
+    pitch: p.pitch, roll: p.roll, v: p.v,
+    flying: p.flying, pilot: p.pilot,
+  };
+}
+
+function resetPlane(room) {
+  const p = room.plane;
+  p.x = PLANE_HOME.x;
+  p.y = PLANE_HOME.y;
+  p.z = PLANE_HOME.z;
+  p.yaw = PLANE_HOME.yaw;
+  p.pitch = 0;
+  p.roll = 0;
+  p.v = 0;
+  p.flying = false;
+  p.pilot = null;
+}
+
+function freePlane(room, id) {
+  if (room.plane.pilot !== id) return [];
+  resetPlane(room);
+  return [
+    { op: 'pilot', id: null },
+    { op: 'plane', ...planeView(room) },
+  ];
 }
 
 /**
@@ -188,10 +235,10 @@ export function createHub(options = {}) {
       if (rooms.size >= MAX_ROOMS) return { ok: false, error: 'busy' };
       const code = freshCode();
       if (!code) return { ok: false, error: 'busy' };
-      const room = { code, players: new Map(), cars: makeCars() };
+      const room = { code, players: new Map(), cars: makeCars(), plane: makePlane() };
       rooms.set(code, room);
       const self = add(room, sanitizeName(name));
-      return { ok: true, code, self: view(self), peers: [], cars: [] };
+      return { ok: true, code, self: view(self), peers: [], cars: [], plane: planeView(room) };
     },
 
     /**
@@ -205,7 +252,7 @@ export function createHub(options = {}) {
       if (!room) return { ok: false, error: 'room' };
       if (room.players.size >= MAX_PLAYERS) return { ok: false, error: 'full' };
       const self = add(room, sanitizeName(name));
-      return { ok: true, code, self: view(self), peers: peersOf(room, self.id), cars: carsView(room) };
+      return { ok: true, code, self: view(self), peers: peersOf(room, self.id), cars: carsView(room), plane: planeView(room) };
     },
 
     /**
@@ -221,7 +268,7 @@ export function createHub(options = {}) {
       player.online = true;
       player.goneAt = 0;
       player.name = sanitizeName(name);
-      return { ok: true, code, self: view(player), peers: peersOf(room, player.id), cars: carsView(room) };
+      return { ok: true, code, self: view(player), peers: peersOf(room, player.id), cars: carsView(room), plane: planeView(room) };
     },
 
     /**
@@ -234,7 +281,7 @@ export function createHub(options = {}) {
       const player = room?.players.get(id);
       if (!player || !player.online) return null;
       const x = finite(raw.x, -220, 220);
-      const y = finite(raw.y, -8, 90);
+      const y = finite(raw.y, PLANE_Y_MIN, PLANE_Y_MAX);
       const z = finite(raw.z, -220, 220);
       const yaw = wrapYaw(raw.yaw);
       if (x === null || y === null || z === null || yaw === null) return null;
@@ -335,7 +382,57 @@ export function createHub(options = {}) {
      */
     release(code, id) {
       const room = rooms.get(code);
-      return room ? freeSeats(room, id) : [];
+      if (!room) return [];
+      return [...freeSeats(room, id), ...freePlane(room, id)];
+    },
+
+    /**
+     * Claim (take === true) or leave the unique plane seat.
+     * @param {string} code
+     * @param {string} id
+     * @param {Record<string, unknown>} raw
+     * @param {number} now
+     */
+    pilot(code, id, raw, now) {
+      const room = rooms.get(code);
+      const player = room?.players.get(id);
+      if (!room || !player || !player.online) return { ok: false, msgs: [] };
+      const take = raw.take === true || raw.take === 1 || raw.take === '1';
+      if (!take) return { ok: true, msgs: freePlane(room, id) };
+      const holder = room.plane.pilot;
+      if (holder === id) return { ok: true, msgs: [{ op: 'pilot', id }, { op: 'plane', ...planeView(room) }] };
+      if (holder && room.players.get(holder)?.online) return { ok: false, msgs: [] };
+      if (now - room.plane.claimAt < 350 && holder && holder !== id) return { ok: false, msgs: [] };
+      const msgs = freeSeats(room, id);
+      room.plane.pilot = id;
+      room.plane.claimAt = now;
+      msgs.push({ op: 'pilot', id }, { op: 'plane', ...planeView(room) });
+      return { ok: true, msgs };
+    },
+
+    /**
+     * Pilot-only pose of the shared plane. Light clamps, no tighter physics.
+     * @param {string} code
+     * @param {string} id
+     * @param {Record<string, unknown>} raw
+     */
+    plane(code, id, raw) {
+      const room = rooms.get(code);
+      const player = room?.players.get(id);
+      if (!room || !player || !player.online) return null;
+      if (room.plane.pilot !== id) return null;
+      const x = finite(raw.x, -220, 220);
+      const y = finite(raw.y, PLANE_Y_MIN, PLANE_Y_MAX);
+      const z = finite(raw.z, -220, 220);
+      const yaw = wrapYaw(raw.yaw);
+      const pitch = finite(raw.pitch ?? raw.p, -1.4, 1.4);
+      const roll = finite(raw.roll ?? raw.r, -1.4, 1.4);
+      const v = finite(raw.v, -8, 80);
+      if (x === null || y === null || z === null || yaw === null || pitch === null || roll === null || v === null) return null;
+      const flying = Boolean(raw.flying);
+      const p = room.plane;
+      p.x = x; p.y = y; p.z = z; p.yaw = yaw; p.pitch = pitch; p.roll = roll; p.v = v; p.flying = flying;
+      return { op: 'plane', ...planeView(room) };
     },
 
     /**

@@ -110,6 +110,8 @@ export type AudioBus = {
   setEngine: (i: number, at: At | undefined, speed01: number, running: boolean) => void;
   /** Light buzz of the taco scooter; silent when not riding. */
   setScooter: (speed01: number, running: boolean) => void;
+  /** Light propeller buzz; silent when not in the plane. */
+  setPropeller: (speed01: number, running: boolean) => void;
   tick: (dt: number) => void;
 };
 
@@ -150,6 +152,7 @@ export function createAudio(): AudioBus {
   let alarmLevel = 0;
   const engines: Array<{ osc: OscillatorNode; gain: GainNode } | null> = [];
   let scooterEng: { osc: OscillatorNode; gain: GainNode } | null = null;
+  let propEng: { osc: OscillatorNode; gain: GainNode } | null = null;
   let alarmPhase = 0;
   let crackle = 0;
 
@@ -261,6 +264,21 @@ export function createAudio(): AudioBus {
       gain.connect(master);
       osc.start();
       scooterEng = { osc, gain };
+    }
+    {
+      const osc = audio.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 72;
+      const lp = audio.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 480;
+      const gain = audio.createGain();
+      gain.gain.value = 0;
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(master);
+      osc.start();
+      propEng = { osc, gain };
     }
   }
 
@@ -572,6 +590,14 @@ export function createAudio(): AudioBus {
       const level = running && !mute ? 0.025 + 0.04 * Math.min(1, Math.abs(speed01)) : 0;
       e.gain.gain.setTargetAtTime(level, now, 0.07);
       e.osc.frequency.setTargetAtTime(88 + Math.min(1, Math.abs(speed01)) * 140, now, 0.08);
+    },
+    setPropeller(speed01, running) {
+      const e = propEng;
+      if (!ctx || !e) return;
+      const now = ctx.currentTime;
+      const level = running && !mute ? 0.03 + 0.05 * Math.min(1, Math.abs(speed01)) : 0;
+      e.gain.gain.setTargetAtTime(level, now, 0.08);
+      e.osc.frequency.setTargetAtTime(64 + Math.min(1, Math.abs(speed01)) * 90, now, 0.1);
     },
     tick(dt) {
       if (!ctx || !master) return;

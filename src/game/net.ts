@@ -23,6 +23,7 @@ export type NetSnapshot = {
 };
 
 export type CarSync = { i: number; x: number; z: number; yaw: number; set: boolean; seats: Array<string | null> };
+export type PlaneSync = { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; v: number; flying: boolean; pilot: string | null };
 
 type PeerMsg = Pose & { id: string; name: string; slot: number; look?: number };
 
@@ -36,6 +37,9 @@ export type NetEvent =
   | { type: 'seatno'; car: number; seat: number }
   | { type: 'car'; car: number; x: number; z: number; yaw: number; v: number }
   | { type: 'cars'; cars: CarSync[] }
+  | { type: 'plane'; plane: PlaneSync }
+  | { type: 'pilot'; id: string | null }
+  | { type: 'pilotno' }
   | { type: 'left'; id: string }
   | { type: 'cleared' }
   | { type: 'lost' };
@@ -115,6 +119,8 @@ export type Net = {
   sendSeat: (car: number, seat: number) => void;
   /** Driver state of a car, throttled to the server rate. */
   sendCar: (car: number, x: number, z: number, yaw: number, v: number, force?: boolean) => void;
+  sendPilot: (take: boolean) => void;
+  sendPlane: (pose: { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; speed: number; flying: boolean }, force?: boolean) => void;
   id: () => string | null;
 };
 
@@ -184,7 +190,7 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
     setStatus('ready', `${playersLabel(players, room)}${extra}`, 'ok');
   }
 
-  function applyHello(msg: { room?: string; self?: PeerMsg; peers?: PeerMsg[]; cars?: CarSync[] }): void {
+  function applyHello(msg: { room?: string; self?: PeerMsg; peers?: PeerMsg[]; cars?: CarSync[]; plane?: PlaneSync }): void {
     const self = msg.self;
     if (!self || typeof msg.room !== 'string') return;
     room = msg.room;
@@ -198,6 +204,7 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
     emit({ type: 'cleared' });
     for (const peer of msg.peers ?? []) emitPose(peer);
     emit({ type: 'cars', cars: Array.isArray(msg.cars) ? msg.cars : [] });
+    if (msg.plane) emit({ type: 'plane', plane: msg.plane });
     emit({ type: 'hello' });
     if (myLook) sendRaw({ op: 'look', look: myLook });
     describeReady();
@@ -304,7 +311,7 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
       }
       if (op === 'hello') {
         window.clearTimeout(connectTimer);
-        applyHello(msg as { room?: string; self?: PeerMsg; peers?: PeerMsg[]; cars?: CarSync[] });
+        applyHello(msg as { room?: string; self?: PeerMsg; peers?: PeerMsg[]; cars?: CarSync[]; plane?: PlaneSync });
         if (id && room) intent = { kind: 'resume', room, id };
         return;
       }
@@ -351,6 +358,30 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
         const z = Number(msg.z);
         const yaw = Number(msg.yaw);
         if (Number.isInteger(car) && [x, z, yaw].every(Number.isFinite)) emit({ type: 'car', car, x, z, yaw, v: Number(msg.v) || 0 });
+        return;
+      }
+      if (op === 'pilot') {
+        emit({ type: 'pilot', id: typeof msg.id === 'string' ? msg.id : null });
+        return;
+      }
+      if (op === 'pilotno') {
+        emit({ type: 'pilotno' });
+        return;
+      }
+      if (op === 'plane') {
+        const x = Number(msg.x), y = Number(msg.y), z = Number(msg.z), yaw = Number(msg.yaw);
+        if (![x, y, z, yaw].every(Number.isFinite)) return;
+        emit({
+          type: 'plane',
+          plane: {
+            x, y, z, yaw,
+            pitch: Number(msg.pitch) || 0,
+            roll: Number(msg.roll) || 0,
+            v: Number(msg.v) || 0,
+            flying: Boolean(msg.flying),
+            pilot: typeof msg.pilot === 'string' ? msg.pilot : null,
+          },
+        });
         return;
       }
       if (op === 'look') {
@@ -502,6 +533,21 @@ export function createNet(url: string | null = resolveWsUrl()): Net {
       if (!force && now - lastCar < 60) return;
       lastCar = now;
       sendRaw({ op: 'car', car, x: round(x), z: round(z), yaw: round(yaw), v: round(v) });
+    },
+    sendPilot(take) {
+      if (phase === 'ready') sendRaw({ op: 'pilot', take: take ? 1 : 0 });
+    },
+    sendPlane(pose, force = false) {
+      if (phase !== 'ready') return;
+      const now = performance.now();
+      if (!force && now - lastCar < 60) return;
+      lastCar = now;
+      sendRaw({
+        op: 'plane',
+        x: round(pose.x), y: round(pose.y), z: round(pose.z),
+        yaw: round(pose.yaw), pitch: round(pose.pitch), roll: round(pose.roll),
+        v: round(pose.speed), flying: pose.flying,
+      });
     },
     id: () => id,
     sendLook(look) {
