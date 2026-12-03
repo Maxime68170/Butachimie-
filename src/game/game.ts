@@ -247,7 +247,7 @@ export class Game {
       sfx: (kind, at) => this.audio.sfx(kind, at),
     });
     const talkers: LifeSpots['talkers'] = [
-      ...this.world.life.bosses.map((b) => ({ x: b.x, z: b.z, voices: b.voices, r: 4.6, h: 1.55, turn: b.turn })),
+      ...this.world.life.bosses.map((b) => ({ x: b.x, z: b.z, voices: b.voices, r: b.r ?? 4.6, h: b.h ?? 1.55, turn: b.turn })),
       ...this.visits.npcs,
     ];
     this.life = createLife({ ...this.world.life, talkers }, {

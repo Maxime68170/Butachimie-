@@ -17,7 +17,7 @@ export type VoiceId =
   | 'e1' | 'e2' | 'e3' | 'e4' | 'e5'
   | 't1' | 't2' | 't3' | 't4'
   | 'f1' | 'f2' | 'f3'
-  | 'h1' | 'q1' | 'y1' | 'tk1' | 'tk2' | 'tk3' | 'bg1' | 'bg2' | 'ck1' | 'fo1' | 'sd1';
+  | 'h1' | 'q1' | 'y1' | 'tk1' | 'tk2' | 'tk3' | 'bg1' | 'bg2' | 'ck1' | 'fo1' | 'sd1' | 'rp1';
 
 /** Text of every clip: bubble text and speechSynthesis fallback. */
 export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; speech?: Array<{ text: string; lang: 'fr-FR' | 'de-DE' }> }> = {
@@ -74,6 +74,7 @@ export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; sp
   tk3: { text: "Attends, je la refais, j'ai mal cadré !", lang: 'fr-FR' },
   fo1: { text: "Salut tu ! Tu peux aller me chercher de l'eau déminéralisée ?", lang: 'fr-FR' },
   sd1: { text: "Salut, moi c'est Sodom !", lang: 'fr-FR' },
+  rp1: { text: 'Je suis resté !', lang: 'fr-FR' },
 };
 
 /** Seconds of sound effect played before a line (cowboy: spurs jingle then a whip crack before « YIIIHAAAAA ! »). */

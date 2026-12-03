@@ -17,6 +17,7 @@ import {
   PointLight,
   RepeatWrapping,
   SRGBColorSpace,
+  TextureLoader,
 } from 'three';
 import { Batcher } from './batcher';
 import { createCharacter, type Character } from './character';
@@ -550,8 +551,8 @@ export type ControlRoom = {
     coffee: { x: number; z: number };
     sleeper: { x: number; z: number };
     operators: Array<{ x: number; z: number }>;
-    /** Office occupants: cowboy in AMJ, fabrication still shouts "T'es viré !". */
-    bosses: Array<{ x: number; z: number; turn: (px: number, pz: number) => void; voices: VoiceId[] }>;
+    /** Office occupants: cowboy in AMJ, fabrication still shouts "T'es viré !", plus the standing photo-head clerk. */
+    bosses: Array<{ x: number; z: number; turn: (px: number, pz: number) => void; voices: VoiceId[]; r?: number; h?: number }>;
   };
 };
 
@@ -1125,6 +1126,88 @@ export function createControlRoom(batch: Batcher, col: Collision): ControlRoom {
       sleeper = person;
     }
   });
+
+
+  // There is no "bureau du responsable production": the only production-side
+  // office is RESPONSABLE FABRICATION (bureau 4), already occupied by the
+  // seated "T'es viré !" chief. The crying photo-head clerk stands just
+  // inside that door, east of the doorway, facing the entrance, clear of
+  // the desk and of the seated boss (about 4 m south of him).
+  {
+    const lx = (OFF_X[3] + OFF_X[4]) / 2 + 0.55;
+    const lz = OFF_Z - 1.55;
+    const x = X(lx);
+    const z = Z(lz);
+    const shirt = new MeshStandardMaterial({ color: 0xeceef1, roughness: 0.55 });
+    const suit = new MeshStandardMaterial({ color: 0x2a3140, roughness: 0.7 });
+    const person = createCharacter({
+      simple: true,
+      gear: false,
+      scale: 1.0,
+      skin: skins[0],
+      cloth: suit,
+      hair: new MeshStandardMaterial({ color: 0x8a8a8a, roughness: 0.8 }),
+      shoes: new MeshStandardMaterial({ color: 0x161616, roughness: 0.65 }),
+    });
+    const shirtBones = new Set(['Spine', 'Chest', 'UpperArmL', 'UpperArmR', 'LowerArmL', 'LowerArmR']);
+    person.root.traverse((c) => {
+      const mesh = c as Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = false;
+      let p: Object3D | null = mesh;
+      while (p) {
+        if (shirtBones.has(p.name)) {
+          mesh.material = shirt;
+          break;
+        }
+        p = p.parent;
+      }
+    });
+    const chest = person.root.getObjectByName('Chest');
+    if (chest) {
+      const tie = new Mesh(new BoxGeometry(0.045, 0.28, 0.02), new MeshStandardMaterial({ color: 0x6b1c28, roughness: 0.55 }));
+      tie.position.set(0, -0.02, 0.13);
+      chest.add(tie);
+    }
+    const head = person.root.getObjectByName('Head');
+    if (head) {
+      head.children.forEach((c) => { c.visible = false; });
+      const map = new TextureLoader().load('/textures/rp-head.webp');
+      map.colorSpace = SRGBColorSpace;
+      map.anisotropy = 8;
+      const faceMat = new MeshStandardMaterial({
+        map,
+        transparent: true,
+        alphaTest: 0.12,
+        roughness: 0.5,
+        metalness: 0.02,
+        side: DoubleSide,
+        depthWrite: false,
+      });
+      const ht = 0.42;
+      const wd = ht * (355 / 512);
+      const face = new Mesh(new PlaneGeometry(wd, ht), faceMat);
+      face.position.set(0, 0.1, 0.05);
+      face.renderOrder = 2;
+      face.castShadow = false;
+      head.add(face);
+    }
+    person.root.position.set(x, FLOOR_Y + 0.02, z);
+    person.setYaw(0);
+    object.add(person.root);
+    people.push(person);
+    spots.bosses.push({
+      x,
+      z,
+      voices: ['rp1'],
+      r: 3.6,
+      h: 1.85,
+      turn: (px, pz) => {
+        const to = Math.atan2(px - x, pz - z);
+        person.setYaw(Math.max(-1.4, Math.min(1.4, to)));
+      },
+    });
+  }
 
   // cardboard photo of Christophe asleep on the free south-centre chair of the east table (seat 10)
   const photo: PhotoSleeper = createPhotoSleeper(seats[10]);
