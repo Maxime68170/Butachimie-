@@ -619,8 +619,8 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
     });
     const [wx, wz] = tr.p(x, z);
     npcs.push({
-      // talker loop starts at index 1: bg1 first, then bg2 ~3 s after the first line ends
-      x: wx, z: wz, voices: ['bg2', 'bg1'], r: 3.4, h: 1.35, gap: 0.5, follow: 3,
+      // single line, same approach-and-replay cadence as the other talkers
+      x: wx, z: wz, voices: ['bg2'], r: 3.4, h: 1.35,
       // seated and busy eating: he does not swivel toward the player
       turn: () => undefined,
     });
