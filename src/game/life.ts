@@ -27,6 +27,7 @@ import { CREW } from './picket';
 import { GUARD } from './entrance';
 import { createSmokers } from './smokers';
 import { createQueueQueen, createTensionNpc } from './ronfleur';
+import { createFosseWalker } from './fossewalk';
 
 export type Pt = { x: number; z: number };
 
@@ -135,6 +136,8 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
   object.add(tension.object);
   const queen = createQueueQueen(ctx.collision);
   object.add(queen.object);
+  const fosse = createFosseWalker(ctx.collision);
+  object.add(fosse.object);
 
   // ----- German foreman behind a distillation column, ordinary site clothing
   const col = columns55aSouth[4];
@@ -311,7 +314,7 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
       if (fstate === 'hidden') startForeman(0, 0);
     },
     debug() {
-      return { foreman: fstate, foremanAt: { ...fpos }, home, truck: truckState, truckZ, cat: catT, courier: delivery.at, smokers: smokers.npcs.map((n) => n.at), tension: { ...tension.at }, queen: { x: queen.at.x, z: queen.at.z, blocked: queen.blocked() }, bubbles: Object.keys(cool) };
+      return { foreman: fstate, foremanAt: { ...fpos }, home, truck: truckState, truckZ, cat: catT, courier: delivery.at, smokers: smokers.npcs.map((n) => n.at), tension: { ...tension.at }, queen: { x: queen.at.x, z: queen.at.z, blocked: queen.blocked() }, fosse: { x: fosse.at.x, z: fosse.at.z }, bubbles: Object.keys(cool) };
     },
     update(dt, p) {
       clock += dt;
@@ -376,6 +379,11 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
           say(ctx, 'operator', id, op, 1.7);
           break;
         }
+      }
+      // plant worker patrolling the pads around the Fosse 6000
+      fosse.update(dt, p.x, p.z);
+      if (dist(fosse.at, p.x, p.z) < 7 && !p.briefing && ready('fosse', clock, 9)) {
+        say(ctx, 'fosse', 'fo1', fosse.at, 1.85);
       }
       // woman patrolling the LEC corridors: every ~17 s in earshot, and when the player comes close
       queen.update(dt, p.x, p.z);
