@@ -1,5 +1,5 @@
 /**
- * Sound for the plant: synthesized ambience (hum, steam, pumps), crackling tire
+ * Sound for the plant: steam hiss and pump rumble (faded indoors), crackling tire
  * fires, footsteps by surface, the HCN siren, small synthesized effects, and
  * pre-generated voice clips (public/audio/*.mp3) with distance attenuation.
  * Nothing starts before a user gesture (iOS). Mute is remembered.
@@ -117,7 +117,6 @@ export function createAudio(): AudioBus {
   /** Steam hiss, leaks and pump rumble: outdoor sources, faded out in any building. */
   let leakBus: GainNode | null = null;
   let leakTarget = 1;
-  let ambientTarget = 0.9;
   let cowboyBuf: AudioBuffer | null = null;
   let cowboyAsked = 0;
   let cowboyPlayed = 0;
@@ -181,33 +180,14 @@ export function createAudio(): AudioBus {
     indoor = audio.createBiquadFilter();
     indoor.type = 'lowpass';
     indoor.frequency.value = 18000;
-    // factory hum (and leakBus): outdoor bed, faded out in any building
+    // no factory hum / continuous bed: only leakBus (steam + pumps) uses this path
     ambient = audio.createGain();
-    ambient.gain.value = ambientTarget;
+    ambient.gain.value = 0.9;
     ambient.connect(indoor);
     indoor.connect(master);
     leakBus = audio.createGain();
     leakBus.gain.value = leakTarget;
     leakBus.connect(ambient);
-
-    // factory hum: low noise plus mains harmonics
-    const hum = audio.createGain();
-    hum.gain.value = 0.2;
-    const humLow = audio.createBiquadFilter();
-    humLow.type = 'lowpass';
-    humLow.frequency.value = 160;
-    loopNoise(audio).connect(humLow);
-    humLow.connect(hum);
-    for (const [f, g] of [[50, 0.035], [100, 0.022], [150, 0.01]] as const) {
-      const osc = audio.createOscillator();
-      const og = audio.createGain();
-      osc.frequency.value = f;
-      og.gain.value = g;
-      osc.connect(og);
-      og.connect(hum);
-      osc.start();
-    }
-    hum.connect(ambient);
 
     // steam hiss with a slow swell
     const hiss = audio.createGain();
@@ -603,14 +583,6 @@ export function createAudio(): AudioBus {
     tick(dt) {
       if (!ctx || !master) return;
       const now = ctx.currentTime;
-      // factory hum and the rest of the ambient bed: quick (~0.3 s) click-free fade in any building
-      const at = L.indoor ? 0 : 0.9;
-      if (ambient && at !== ambientTarget) {
-        ambient.gain.cancelScheduledValues(now);
-        ambient.gain.setValueAtTime(ambient.gain.value, now);
-        ambient.gain.linearRampToValueAtTime(at, now + 0.3);
-      }
-      ambientTarget = at;
       // leaks and steam are outdoor sources: quick (~0.3 s) click-free fade in any building
       const lt = L.indoor ? 0 : 1;
       if (leakBus && lt !== leakTarget) {
@@ -623,7 +595,7 @@ export function createAudio(): AudioBus {
       if (mute) return;
       let nearest = Infinity;
       for (const s of fires) nearest = Math.min(nearest, Math.hypot(s.x - L.x, s.z - L.z));
-      const near = L.indoor ? 0 : Math.pow(Math.max(0, 1 - nearest / 48), 1.6);
+      const near = Math.pow(Math.max(0, 1 - nearest / 48), 1.6);
       if (fireRoar) fireRoar.gain.setTargetAtTime(0.1 * near, now, 0.15);
       crackle -= dt;
       if (near > 0.02 && crackle <= 0) {
