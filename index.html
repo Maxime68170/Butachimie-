@@ -16,10 +16,33 @@
     <link rel="icon" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <style>
+      #gate{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));background:radial-gradient(1200px 800px at 50% -10%,#16326a 0%,#070b12 58%);color:#f4f1ea;font-family:"Barlow","Avenir Next","Segoe UI",sans-serif;touch-action:auto}
+      #gate:before{content:"";position:absolute;left:0;right:0;top:0;height:10px;background:repeating-linear-gradient(45deg,#faca30,#faca30 10px,#121212 10px,#121212 20px)}
+      html.gate-ok #gate{display:none!important}
+      html:not(.gate-ok) #boot{visibility:hidden}
+    </style>
+    <script>
+      try {
+        if (localStorage.getItem('butachimie-gate-v1') === 'ok' || /[?&]debug=1(?:&|$)/.test(location.search))
+          document.documentElement.classList.add('gate-ok');
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="app">
       <canvas id="c"></canvas>
+      <div id="gate" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+        <form id="gate-form" autocomplete="on">
+          <p class="eyebrow">Usine de Chalampé · Accès réservé</p>
+          <img class="gate-logo" src="/brand/logo-header.svg" alt="Butachimie" />
+          <h1 id="gate-title">BUTACHIMIE</h1>
+          <label class="gate-label" for="gate-pass">Mot de passe</label>
+          <input id="gate-pass" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" inputmode="text" required />
+          <button id="gate-go" type="submit">Entrer</button>
+          <p id="gate-err" hidden aria-live="assertive">Mot de passe incorrect</p>
+        </form>
+      </div>
       <div id="boot">
         <div>
           <img class="boot-logo" src="/brand/logo-footer.svg" alt="Butachimie" />

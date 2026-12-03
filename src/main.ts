@@ -12,17 +12,21 @@ import { createHud } from './game/hud';
 import { createLobby } from './game/lobby';
 import { createNet } from './game/net';
 import { params } from './game/params';
+import { unlockGate } from './game/gate';
 
 const canvas = document.querySelector('canvas');
 if (!canvas) throw new Error('Canvas introuvable');
 
 document.addEventListener('touchmove', (event) => {
+  const target = event.target as HTMLElement | null;
+  if (target && target.closest('#gate, input, textarea, label, select')) return;
   if (event.cancelable) event.preventDefault();
 }, { passive: false });
 document.addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('keydown', (event) => {
   const tag = (event.target as HTMLElement | null)?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (!document.documentElement.classList.contains('gate-ok')) return;
   if (!document.body.classList.contains('playing') && (event.code === 'Enter' || event.code === 'Space')) {
     event.preventDefault();
     document.getElementById('mode-mission')?.dispatchEvent(new MouseEvent('click'));
@@ -59,7 +63,7 @@ async function boot(): Promise<void> {
   }
 }
 
-void boot();
+void unlockGate().then(() => boot());
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

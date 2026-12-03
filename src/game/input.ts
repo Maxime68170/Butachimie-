@@ -28,7 +28,7 @@ const KEY_FWD = new Set(['KeyW', 'ArrowUp']);
 const KEY_BACK = new Set(['KeyS', 'ArrowDown']);
 const KEY_LEFT = new Set(['KeyA', 'ArrowLeft']);
 const KEY_RIGHT = new Set(['KeyD', 'ArrowRight']);
-const UI_SEL = '#done, #fail, #title, #briefing, #hud, #sens, #lines, #tools, #wheel, #looks, #multi, #use, #horn, #act, #jump, #room-badge, button, a, input, textarea, label';
+const UI_SEL = '#gate, #done, #fail, #title, #briefing, #hud, #sens, #lines, #tools, #wheel, #looks, #multi, #use, #horn, #act, #jump, #room-badge, button, a, input, textarea, label';
 
 export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
   let enabled = false;

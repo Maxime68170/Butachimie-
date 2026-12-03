@@ -693,7 +693,7 @@ export class Game {
 
   private bindPointerLock(): void {
     const canvas = this.renderer.domElement;
-    const ui = '#hud, #sens, #lines, #tools, #wheel, #looks, #title, #briefing, #done, #fail, #multi, #use, #horn, #act, #jump, #room-badge, button, a, input, textarea, label';
+    const ui = '#gate, #hud, #sens, #lines, #tools, #wheel, #looks, #title, #briefing, #done, #fail, #multi, #use, #horn, #act, #jump, #room-badge, button, a, input, textarea, label';
     const panelOpen = () => {
       const wheel = document.getElementById('wheel');
       const looks = document.getElementById('looks');

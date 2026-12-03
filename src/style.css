@@ -54,6 +54,117 @@ canvas {
 #boot p { margin: 8px 0 0; color: var(--muted); }
 #boot.error p { color: #ffb4a2; }
 
+#gate {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: max(16px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+  background:
+    linear-gradient(180deg, rgba(0, 20, 137, 0.28), transparent 42%),
+    radial-gradient(1200px 800px at 50% -10%, #16326a 0%, #070b12 58%);
+  color: var(--ink);
+  touch-action: auto;
+  -webkit-user-select: auto;
+  user-select: auto;
+  pointer-events: auto;
+}
+#gate::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 10px;
+  background: repeating-linear-gradient(45deg, #faca30, #faca30 10px, #121212 10px, #121212 20px);
+}
+html.gate-ok #gate {
+  display: none !important;
+}
+#gate-form {
+  position: relative;
+  width: min(420px, calc(100vw - 32px));
+  padding: 26px 24px 22px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+}
+#gate-form .eyebrow { margin: 0 0 8px; }
+.gate-logo {
+  display: block;
+  background: #fff;
+  border-radius: 8px;
+  height: 42px;
+  width: auto;
+  margin: 10px 0 8px;
+  padding: 8px 12px;
+}
+#gate-title {
+  margin: 8px 0 18px;
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-weight: 700;
+  font-size: clamp(42px, 12vw, 72px);
+  letter-spacing: 0.08em;
+  line-height: 0.9;
+}
+.gate-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--yellow);
+}
+#gate-pass {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.32);
+  color: var(--ink);
+  font: 600 16px/1.2 "Barlow", sans-serif;
+  padding: 0 14px;
+  touch-action: manipulation;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#gate-pass:focus {
+  outline: 2px solid var(--yellow);
+  outline-offset: 1px;
+}
+#gate-go {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--yellow);
+  color: #1a1408;
+  font: 700 18px/1 "Barlow Condensed", "Arial Narrow", sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  touch-action: manipulation;
+}
+#gate-go:active { transform: scale(0.98); }
+#gate-go:disabled { opacity: 0.55; }
+#gate-err {
+  margin: 12px 0 0;
+  color: #ffb4a2;
+  font-size: 14px;
+  line-height: 1.35;
+}
+#gate-err[hidden] { display: none; }
+#gate.shake #gate-form { animation: gate-shake 0.32s ease; }
+@keyframes gate-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-7px); }
+  75% { transform: translateX(7px); }
+}
+
+
 #ui { pointer-events: none; z-index: 5; }
 #title, #hud button, #jump, #act, #joystick, #briefing button, #sens, #multi, #multi input, #multi button, #room-badge { pointer-events: auto; }
 
