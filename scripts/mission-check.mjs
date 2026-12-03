@@ -28,7 +28,7 @@ try {
   const spread = {};
   for (const v of positions) spread[v.id.split('-')[0]] = (spread[v.id.split('-')[0]] ?? 0) + 1;
   console.log('répartition', JSON.stringify(spread), 'en hauteur', positions.filter((v) => v.y > 1).map((v) => `${v.id}@${v.y}m`).join(', '));
-  if (positions.length !== 10) { console.log('FAIL 10 vannes attendues'); failed = true; }
+  if (positions.length !== 10 || !positions.some((v) => v.y > 5)) { console.log('FAIL 10 vannes dont une en hauteur attendues'); failed = true; }
   let n = 0;
   // a high valve cannot be operated from the ground below it
   for (const v of positions.filter((q) => q.y > 1)) {

@@ -174,15 +174,21 @@ export const HIGH_COLUMN = (() => {
   return { g, h, rc, deckY, half: rc + 1.6 };
 })();
 
-/** Dix vannes au sol, à côté des appareils, hors des volumes de collision. */
+/**
+ * Dix vannes réparties sur tout le site, toutes atteignables à pied :
+ * 53 (3), 55 A (2 dont une en tête de colonne), 55 B (2), extérieur et allées piétonnes (3).
+ */
 export const valves: ValveDef[] = [
-  ...mixers.map((gear, i) => valve(`v53m-${i + 1}`, 'Vanne 53', gear.x, plan53ST.z(318))),
-  ...reactors53.map((gear, i) => valve(`v53r-${i + 1}`, 'Vanne 53', gear.x, gear.z + 2.5)),
-  valve('v55a-s1', 'Vanne 55 A', columns55aSouth[0].x, columns55aSouth[0].z - 2.6),
-  valve('v55a-s2', 'Vanne 55 A', columns55aSouth[4].x, columns55aSouth[4].z - 2.4),
+  valve('v53m-1', 'Vanne 53', mixers[0].x, plan53ST.z(318)),
+  valve('v53m-3', 'Vanne 53', mixers[2].x, plan53ST.z(318)),
+  valve('v53r-1', 'Vanne 53', reactors53[0].x, reactors53[0].z + 2.5),
   valve('v55a-n', 'Vanne 55 A', columns55aNorth[2].x, columns55aNorth[2].z + 3.2),
+  valve('v55a-haut', 'Vanne 55 A · tête de colonne', HIGH_COLUMN.g.x, HIGH_COLUMN.g.z - HIGH_COLUMN.rc - 0.85, HIGH_COLUMN.deckY),
   valve('v55b-r', 'Vanne 55 B', reactors55b[1].x, reactors55b[1].z - 2.9),
   valve('v55b-f', 'Vanne 55 B', flashes55b[0].x, flashes55b[0].z + 3.0),
+  valve('vx-fosse', 'Vanne fosse 6000', 6, -15.8),
+  valve('vx-ouest', 'Vanne allée ouest', -58.6, -36),
+  valve('vx-sud', 'Vanne parvis sud', -30, 40.6),
 ];
 
 /** Building signs are fixed on the facades (plant.ts, units.ts, visits.ts, entrance.ts): no free-standing signs. */
