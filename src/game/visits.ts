@@ -764,12 +764,12 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
     ch.root.traverse((c) => { if ((c as Mesh).isMesh) (c as Mesh).castShadow = false; });
     host.add(ch.root);
     const bone = (n: string) => ch.root.getObjectByName(n) as Object3D;
-    // gros ventre rond bien proéminent, même tissu que la chemise
+    // ventre rond encore visible mais modéré (~moitié du volume précédent), même tissu que la chemise
     const hips = bone('Hips');
     if (hips) {
       const paunch = new Mesh(new SphereGeometry(0.22, 16, 12), std(0x8a6d3b, 0.8, 0));
-      paunch.position.set(0, 0.07, 0.22);
-      paunch.scale.set(1.5, 1.25, 1.75);
+      paunch.position.set(0, 0.06, 0.16);
+      paunch.scale.set(1.19, 0.99, 1.39);
       hips.add(paunch);
     }
     const armR = bone('UpperArmR');
@@ -808,7 +808,7 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
       const puzzled = k > 0.62 && k < 0.95 ? Math.sin(((k - 0.62) / 0.33) * Math.PI) : 0;
       head.rotation.set(-e * 0.35 + puzzled * 0.08, puzzled * 0.35, puzzled * 0.22);
     });
-    col.addCyl(x, z, 0.4, F, F + 1.8);
+    col.addCyl(x, z, 0.34, F, F + 1.8);
     const [wx, wz] = tr.p(x, z);
     npcs.push({
       x: wx, z: wz, voices: ['ck1'], r: 2.6, h: 1.85,
