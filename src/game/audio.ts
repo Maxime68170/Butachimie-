@@ -117,6 +117,7 @@ export function createAudio(): AudioBus {
   /** Steam hiss, leaks and pump rumble: outdoor sources, faded out in any building. */
   let leakBus: GainNode | null = null;
   let leakTarget = 1;
+  let ambientTarget = 0.9;
   let cowboyBuf: AudioBuffer | null = null;
   let cowboyAsked = 0;
   let cowboyPlayed = 0;
@@ -180,8 +181,9 @@ export function createAudio(): AudioBus {
     indoor = audio.createBiquadFilter();
     indoor.type = 'lowpass';
     indoor.frequency.value = 18000;
+    // factory hum (and leakBus): outdoor bed, faded out in any building
     ambient = audio.createGain();
-    ambient.gain.value = 0.9;
+    ambient.gain.value = ambientTarget;
     ambient.connect(indoor);
     indoor.connect(master);
     leakBus = audio.createGain();
@@ -601,10 +603,14 @@ export function createAudio(): AudioBus {
     tick(dt) {
       if (!ctx || !master) return;
       const now = ctx.currentTime;
-      if (indoor && ambient) {
-        indoor.frequency.setTargetAtTime(L.inside ? 520 : 18000, now, 0.2);
-        ambient.gain.setTargetAtTime(L.inside ? 0.5 : 0.9, now, 0.3);
+      // factory hum and the rest of the ambient bed: quick (~0.3 s) click-free fade in any building
+      const at = L.indoor ? 0 : 0.9;
+      if (ambient && at !== ambientTarget) {
+        ambient.gain.cancelScheduledValues(now);
+        ambient.gain.setValueAtTime(ambient.gain.value, now);
+        ambient.gain.linearRampToValueAtTime(at, now + 0.3);
       }
+      ambientTarget = at;
       // leaks and steam are outdoor sources: quick (~0.3 s) click-free fade in any building
       const lt = L.indoor ? 0 : 1;
       if (leakBus && lt !== leakTarget) {
@@ -617,7 +623,7 @@ export function createAudio(): AudioBus {
       if (mute) return;
       let nearest = Infinity;
       for (const s of fires) nearest = Math.min(nearest, Math.hypot(s.x - L.x, s.z - L.z));
-      const near = Math.pow(Math.max(0, 1 - nearest / 48), 1.6);
+      const near = L.indoor ? 0 : Math.pow(Math.max(0, 1 - nearest / 48), 1.6);
       if (fireRoar) fireRoar.gain.setTargetAtTime(0.1 * near, now, 0.15);
       crackle -= dt;
       if (near > 0.02 && crackle <= 0) {
