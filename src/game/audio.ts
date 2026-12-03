@@ -1,5 +1,5 @@
 /**
- * Sound for the plant: steam hiss and pump rumble (faded indoors), crackling tire
+ * Sound for the plant: crackling tire
  * fires, footsteps by surface, the HCN siren, small synthesized effects, and
  * pre-generated voice clips (public/audio/*.mp3) with distance attenuation.
  * Nothing starts before a user gesture (iOS). Mute is remembered.
@@ -180,53 +180,15 @@ export function createAudio(): AudioBus {
     indoor = audio.createBiquadFilter();
     indoor.type = 'lowpass';
     indoor.frequency.value = 18000;
-    // no factory hum / continuous bed: only leakBus (steam + pumps) uses this path
+    // no continuous plant bed (hum, steam hiss, pump rumble all removed)
     ambient = audio.createGain();
     ambient.gain.value = 0.9;
     ambient.connect(indoor);
     indoor.connect(master);
     leakBus = audio.createGain();
-    leakBus.gain.value = leakTarget;
+    leakBus.gain.value = 0;
+    leakTarget = 0;
     leakBus.connect(ambient);
-
-    // steam hiss with a slow swell
-    const hiss = audio.createGain();
-    hiss.gain.value = 0.02;
-    const band = audio.createBiquadFilter();
-    band.type = 'bandpass';
-    band.frequency.value = 3600;
-    band.Q.value = 0.4;
-    loopNoise(audio).connect(band);
-    band.connect(hiss);
-    const lfo = audio.createOscillator();
-    const lfoGain = audio.createGain();
-    lfo.frequency.value = 0.13;
-    lfoGain.gain.value = 0.013;
-    lfo.connect(lfoGain);
-    lfoGain.connect(hiss.gain);
-    lfo.start();
-    hiss.connect(leakBus);
-
-    // pumps: slow pulsing rumble
-    const pump = audio.createOscillator();
-    pump.type = 'sawtooth';
-    pump.frequency.value = 31;
-    const pumpLow = audio.createBiquadFilter();
-    pumpLow.type = 'lowpass';
-    pumpLow.frequency.value = 140;
-    const pumpGain = audio.createGain();
-    pumpGain.gain.value = 0.03;
-    const pulse = audio.createOscillator();
-    pulse.frequency.value = 5.2;
-    const pulseGain = audio.createGain();
-    pulseGain.gain.value = 0.015;
-    pulse.connect(pulseGain);
-    pulseGain.connect(pumpGain.gain);
-    pump.connect(pumpLow);
-    pumpLow.connect(pumpGain);
-    pumpGain.connect(leakBus);
-    pump.start();
-    pulse.start();
 
     // tire fire roar, level follows distance
     fireRoar = audio.createGain();

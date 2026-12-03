@@ -103,6 +103,11 @@ export function insideControl(x: number, z: number, pad = 0): boolean {
   return x > R.minX + T + pad && x < R.maxX - T - pad && z > R.minZ + T + pad && z < R.maxZ - T - pad;
 }
 
+/** Whole LEC footprint, including along the walls and in the doorways. */
+export function insideLec(x: number, z: number): boolean {
+  return x >= R.minX && x <= R.maxX && z >= R.minZ && z <= R.maxZ;
+}
+
 /** Debug captures: `?lecroof=0` leaves the roof and ceiling out for a top view. */
 const NO_ROOF = typeof location !== 'undefined' && new URLSearchParams(location.search).get('lecroof') === '0';
 

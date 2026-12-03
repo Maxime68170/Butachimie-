@@ -30,7 +30,7 @@ import type { Net } from './net';
 import { createPlayer } from './player';
 import { buildLadders, CLIMB_SPEED, createClimber, type Climber, type Ladder } from './ladders';
 import { createRemotes } from './remotes';
-import { insideControl, SDC_DOORS } from './controlroom';
+import { insideControl, insideLec, SDC_DOORS } from './controlroom';
 import { RONFLEUR_AT } from './ronfleur';
 import { createVisits, visitAt, VISITS, type Visits } from './visits';
 import { bounds, FENCE, pads, roads, spawn as mapSpawn, zones } from './layout';
@@ -551,7 +551,7 @@ export class Game {
         lookCode: { get: () => this.lookCode },
         muted: { get: () => this.audio.muted() },
         inside: { get: () => insideControl(this.player.x, this.player.z) },
-        indoor: { get: () => insideControl(this.player.x, this.player.z, 0.2) || visitAt(this.player.x, this.player.z, 0.2) !== null },
+        indoor: { get: () => insideLec(this.player.x, this.player.z) || visitAt(this.player.x, this.player.z, 0.2) !== null },
         climb: { get: () => ({ ladder: this.climber.ladder?.id ?? null, y: this.player.y }) },
         carState: { get: () => ({ local: this.localCar, seat: this.mySeat }) },
       });
@@ -1004,7 +1004,7 @@ export class Game {
     const audio = this.audio;
     const dir = this.scratch;
     this.camera.getWorldDirection(dir);
-    const lec = insideControl(this.player.x, this.player.z, 0.2);
+    const lec = insideLec(this.player.x, this.player.z);
     audio.listen(this.player.x, this.player.z, dir.x, dir.z, lec, lec || visitAt(this.player.x, this.player.z, 0.2) !== null);
     const mission = this.playing && !this.free && !this.missionOver;
     audio.setAlarm(mission ? (this.missionTime <= 30 ? 1 : 0.45) : 0);
@@ -1105,7 +1105,7 @@ export class Game {
         }
         this.world.simulate(dt, this.player.x, this.player.z);
         if (this.localCar < 0) {
-          const indoor = insideControl(this.player.x, this.player.z, 0.2) || visitAt(this.player.x, this.player.z, 0.2) !== null;
+          const indoor = insideLec(this.player.x, this.player.z) || visitAt(this.player.x, this.player.z, 0.2) !== null;
           if (!this.climber.step(dt, input, this.player, this.camYaw)) this.player.step(dt, input, this.world.collision, this.camYaw, indoor);
         }
         if (!this.free && this.localCar < 0) this.operate(input);
