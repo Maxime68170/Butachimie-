@@ -31,7 +31,6 @@ import { createPlayer } from './player';
 import { buildLadders, CLIMB_SPEED, createClimber, type Climber, type Ladder } from './ladders';
 import { createRemotes } from './remotes';
 import { insideControl, insideLec, SDC_DOORS } from './controlroom';
-import { RONFLEUR_AT } from './ronfleur';
 import { createVisits, visitAt, VISITS, type Visits } from './visits';
 import { bounds, FENCE, pads, roads, spawn as mapSpawn, zones } from './layout';
 import { buildWorld } from './plant';
@@ -261,7 +260,6 @@ export class Game {
     });
     this.scene.add(this.life.object);
     this.audio.setFires(this.world.life.fires);
-    this.audio.setSnore(RONFLEUR_AT);
     this.scene.add(this.vehicles.object);
     this.world.collision.setVehicles(this.vehicles.boxes(-1));
     this.scene.add(this.visits.object);

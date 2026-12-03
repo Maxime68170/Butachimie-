@@ -354,7 +354,6 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
       // sleeper
       if (dist(spots.sleeper, p.x, p.z) < 14 && clock > snoreAt) {
         snoreAt = clock + 4;
-        ctx.audio.sfx('snore', spots.sleeper);
         ctx.bubble('snore', 'Zzz…', () => ({ x: spots.sleeper.x, y: 1.55, z: spots.sleeper.z }), 2200);
       }
       // coffee machine
