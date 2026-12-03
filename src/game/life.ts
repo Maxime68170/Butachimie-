@@ -22,7 +22,7 @@ import { createCharacter, type Character } from './character';
 import { columns55aSouth } from './layout';
 import { addMoustache, enhance, type Extras } from './persona';
 import type { Collision } from './collision';
-import { createDelivery } from './delivery';
+import { createDelivery, type DeliveryRide } from './delivery';
 import { CREW } from './picket';
 import { GUARD } from './entrance';
 import { createSmokers } from './smokers';
@@ -56,6 +56,8 @@ export type Life = {
   debug: () => Record<string, unknown>;
   /** Test hook: force the foreman to show up now. */
   triggerForeman: () => void;
+  /** Taco scooter (local): mount, drive, courier chase. */
+  ride: DeliveryRide;
 };
 
 const dist = (a: Pt, x: number, z: number) => Math.hypot(a.x - x, a.z - z);
@@ -313,6 +315,7 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
       cool.foreman = 0;
       if (fstate === 'hidden') startForeman(0, 0);
     },
+    ride: delivery,
     debug() {
       return { foreman: fstate, foremanAt: { ...fpos }, home, truck: truckState, truckZ, cat: catT, courier: delivery.at, smokers: smokers.npcs.map((n) => n.at), tension: { ...tension.at }, queen: { x: queen.at.x, z: queen.at.z, blocked: queen.blocked() }, fosse: { x: fosse.at.x, z: fosse.at.z }, bubbles: Object.keys(cool) };
     },
@@ -328,11 +331,13 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
       }
       const dd = dist(deskAt, p.x, p.z);
       if (dd < 40) deskGuard.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });
-      // taco courier in front of the post
+      // taco courier in front of the post (runs after Jeff if the scooter is taken)
+      delivery.update(dt, p.x, p.z);
       const dc = dist(delivery.at, p.x, p.z);
-      if (dc < 40) delivery.courier.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });
-      if (dc < 7 && ready('courier', clock, 16)) {
-        delivery.courier.setYaw(Math.atan2(p.x - delivery.at.x, p.z - delivery.at.z));
+      const stole = delivery.cry();
+      if ((stole || delivery.chasing()) && ready('courier-chase', clock, stole ? 0.05 : 8)) {
+        say(ctx, 'courier', 't4', delivery.at, 2.05);
+      } else if (delivery.idle() && dc < 7 && ready('courier', clock, 16)) {
         say(ctx, 'courier', (['t1', 't2', 't3'] as const)[courierTalk++ % 3], delivery.at, 2.05);
       }
       smokers.update(dt, p.x, p.z);

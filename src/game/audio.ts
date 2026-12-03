@@ -15,9 +15,9 @@ export type VoiceId =
   | 'w1' | 'w2' | 'k1' | 'k2'
   | 'c1' | 'c2'
   | 'e1' | 'e2' | 'e3' | 'e4' | 'e5'
-  | 't1' | 't2' | 't3'
+  | 't1' | 't2' | 't3' | 't4'
   | 'f1' | 'f2' | 'f3'
-  | 'h1' | 'q1' | 'y1' | 'tk1' | 'tk2' | 'tk3' | 'bg1' | 'bg2' | 'ck1' | 'fo1';
+  | 'h1' | 'q1' | 'y1' | 'tk1' | 'tk2' | 'tk3' | 'bg1' | 'bg2' | 'ck1' | 'fo1' | 'sd1';
 
 /** Text of every clip: bubble text and speechSynthesis fallback. */
 export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; speech?: Array<{ text: string; lang: 'fr-FR' | 'de-DE' }> }> = {
@@ -59,6 +59,7 @@ export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; sp
   t1: { text: 'Salut ! Livraison de tacos pour l\'équipe B ADN… vous savez où ils sont ?', lang: 'fr-FR' },
   t2: { text: 'Ils m\'ont dit : au fond à gauche… mais y a pas de gauche !', lang: 'fr-FR' },
   t3: { text: 'Les tacos ils refroidissent, je cherche l\'équipe B ADN depuis le parking !', lang: 'fr-FR' },
+  t4: { text: 'Eh ! Mon scooter ! Reviens !', lang: 'fr-FR' },
   f1: { text: 'Ils ont encore augmenté le prix du paquet !', lang: 'fr-FR' },
   f2: { text: 'Dix minutes de pause, c\'est la loi.', lang: 'fr-FR' },
   f3: { text: 'Tu veux une clope ? Je déconne, elles sont à quatorze euros.', lang: 'fr-FR' },
@@ -72,6 +73,7 @@ export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; sp
   tk2: { text: 'Likez, abonnez-vous, et partagez la vidéo !', lang: 'fr-FR' },
   tk3: { text: "Attends, je la refais, j'ai mal cadré !", lang: 'fr-FR' },
   fo1: { text: "Salut tu ! Tu peux aller me chercher de l'eau déminéralisée ?", lang: 'fr-FR' },
+  sd1: { text: "Salut, moi c'est Sodom !", lang: 'fr-FR' },
 };
 
 /** Seconds of sound effect played before a line (cowboy: spurs jingle then a whip crack before « YIIIHAAAAA ! »). */
@@ -105,6 +107,8 @@ export type AudioBus = {
   setAlarm: (level: number) => void;
   /** Engine of car i. `at` undefined = the car we sit in. speed01 in 0..1. */
   setEngine: (i: number, at: At | undefined, speed01: number, running: boolean) => void;
+  /** Light buzz of the taco scooter; silent when not riding. */
+  setScooter: (speed01: number, running: boolean) => void;
   tick: (dt: number) => void;
 };
 
@@ -144,6 +148,7 @@ export function createAudio(): AudioBus {
   const SNORE_HEARD = 40;
   let alarmLevel = 0;
   const engines: Array<{ osc: OscillatorNode; gain: GainNode } | null> = [];
+  let scooterEng: { osc: OscillatorNode; gain: GainNode } | null = null;
   let alarmPhase = 0;
   let crackle = 0;
 
@@ -239,6 +244,22 @@ export function createAudio(): AudioBus {
       sub.start();
       engines.push({ osc, gain });
       (osc as OscillatorNode & { sub?: OscillatorNode }).sub = sub;
+    }
+    // light two-stroke buzz for the taco scooter
+    {
+      const osc = audio.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = 90;
+      const lp = audio.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 520;
+      const gain = audio.createGain();
+      gain.gain.value = 0;
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(master);
+      osc.start();
+      scooterEng = { osc, gain };
     }
   }
 
@@ -542,6 +563,14 @@ export function createAudio(): AudioBus {
       e.osc.frequency.setTargetAtTime(f, now, 0.1);
       const sub = (e.osc as OscillatorNode & { sub?: OscillatorNode }).sub;
       sub?.frequency.setTargetAtTime(f / 2, now, 0.1);
+    },
+    setScooter(speed01, running) {
+      const e = scooterEng;
+      if (!ctx || !e) return;
+      const now = ctx.currentTime;
+      const level = running && !mute ? 0.025 + 0.04 * Math.min(1, Math.abs(speed01)) : 0;
+      e.gain.gain.setTargetAtTime(level, now, 0.07);
+      e.osc.frequency.setTargetAtTime(88 + Math.min(1, Math.abs(speed01)) * 140, now, 0.08);
     },
     tick(dt) {
       if (!ctx || !master) return;

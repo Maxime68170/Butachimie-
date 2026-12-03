@@ -412,7 +412,7 @@ function phoneTex(): CanvasTexture {
 
 // ---------------------------------------------------------------- build
 
-type Anim = (dt: number, time: number) => void;
+type Anim = (dt: number, time: number, px?: number, pz?: number) => void;
 
 export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
   const object = new Group();
@@ -547,6 +547,128 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
     });
     flags.tiktoker = { x: wx, z: wz };
   };
+
+  /**
+   * Man patrolling the vestiaires aisles (east of the locker block, away from the
+   * TikToker), with a cartoon baguette tucked in the back of his trousers.
+   */
+  const sodom = (): void => {
+    const tr = cur;
+    const path = [
+      { x: 2.05, z: 1.25 },
+      { x: 3.45, z: 1.25 },
+      { x: 3.45, z: 6.65 },
+      { x: 2.05, z: 6.65 },
+    ];
+    const nudge = (p: { x: number; z: number }) => {
+      const [wx, wz] = tr.p(p.x, p.z);
+      if (!worldCol.blocked(wx, wz, F)) return p;
+      for (const d of [0.25, -0.25, 0.45, -0.45, 0.7, -0.7]) {
+        for (const e of [0.25, -0.25, 0.45, -0.45]) {
+          const [qx, qz] = tr.p(p.x + d, p.z + e);
+          if (!worldCol.blocked(qx, qz, F)) return { x: p.x + d, z: p.z + e };
+        }
+      }
+      return p;
+    };
+    const loop = path.map((p) => nudge({ ...p }));
+    const at = { x: loop[0].x, z: loop[0].z };
+    let i = 1;
+    let stuck = 0;
+    const SPEED = 1.45;
+    const ch = createCharacter({
+      simple: true, gear: false, cloth: std(0x3a4a68, 0.75, 0), skin: std(0xe0b090, 0.6, 0),
+      hair: std(0x2a1a12, 0.8, 0), shoes: std(0x1a1a1a, 0.7, 0), scale: 1.0,
+    });
+    ch.root.position.set(at.x, F + 0.02, at.z);
+    ch.setYaw(Math.atan2(loop[1].x - at.x, loop[1].z - at.z));
+    ch.root.traverse((c) => { if ((c as Mesh).isMesh) (c as Mesh).castShadow = false; });
+    host.add(ch.root);
+    const hips = ch.root.getObjectByName('Hips') as Object3D | undefined;
+    if (hips) {
+      const crust = std(0xc9954a, 0.7, 0);
+      const crumb = std(0xe8c878, 0.8, 0);
+      const loaf = new Group();
+      const body = new Mesh(new CylinderGeometry(0.038, 0.048, 0.52, 10), crust);
+      const tip = new Mesh(new SphereGeometry(0.038, 8, 6), crust);
+      tip.position.y = 0.26;
+      const end = new Mesh(new SphereGeometry(0.048, 8, 6), crust);
+      end.position.y = -0.26;
+      const slash = new Mesh(new CylinderGeometry(0.04, 0.04, 0.01, 8), crumb);
+      slash.rotation.z = 0.9;
+      slash.position.set(0.01, 0.08, 0);
+      loaf.add(body, tip, end, slash);
+      // tucked in the back of the trousers, pointing up and slightly out
+      loaf.position.set(0.02, -0.02, -0.13);
+      loaf.rotation.set(-0.85, 0.15, 0.35);
+      hips.add(loaf);
+    }
+    const [wx0, wz0] = tr.p(at.x, at.z);
+    const npc: VisitNpc = {
+      x: wx0, z: wz0, voices: ['sd1'], r: 3.6, h: 1.8,
+      turn: (px, pz) => {
+        const [lx, lz] = tr.inv(px, pz);
+        ch.setYaw(Math.atan2(lx - at.x, lz - at.z));
+      },
+    };
+    npcs.push(npc);
+    flags.sodom = { path: loop };
+    anims.push((dt, _time, px, pz) => {
+      const target = loop[i];
+      const dx = target.x - at.x;
+      const dz = target.z - at.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.16) {
+        i = (i + 1) % loop.length;
+        stuck = 0;
+      } else {
+        const step = Math.min(dist, SPEED * dt);
+        const ux = dx / dist;
+        const uz = dz / dist;
+        const tryGo = (x: number, z: number) => {
+          const [wx, wz] = tr.p(x, z);
+          return !worldCol.blocked(wx, wz, F);
+        };
+        let nx = at.x + ux * step;
+        let nz = at.z + uz * step;
+        if (!tryGo(nx, nz)) {
+          let ok = false;
+          for (const s of [0.28, -0.28, 0.5, -0.5, 0.75, -0.75]) {
+            const sx = at.x - uz * s + ux * step * 0.4;
+            const sz = at.z + ux * s + uz * step * 0.4;
+            if (tryGo(sx, sz)) {
+              nx = sx;
+              nz = sz;
+              ok = true;
+              break;
+            }
+          }
+          if (!ok) {
+            stuck += dt;
+            nx = at.x;
+            nz = at.z;
+            if (stuck > 1.4) {
+              i = (i + 1) % loop.length;
+              stuck = 0;
+            }
+          } else stuck = 0;
+        } else stuck = 0;
+        at.x = nx;
+        at.z = nz;
+      }
+      const moving = stuck < 0.2;
+      const [lx, lz] = tr.inv(px ?? at.x, pz ?? at.z);
+      const near = Math.hypot(lx - at.x, lz - at.z);
+      if (near < 5.5) ch.setYaw(Math.atan2(lx - at.x, lz - at.z));
+      else if (dist > 0.001) ch.setYaw(Math.atan2(dx, dz));
+      ch.root.position.set(at.x, F + 0.02, at.z);
+      const [wx, wz] = tr.p(at.x, at.z);
+      npc.x = wx;
+      npc.z = wz;
+      ch.update({ dt, speed: moving ? SPEED : 0, moving, grounded: true, vy: 0, running: false });
+    });
+  };
+
   /**
    * Seated man eating a flat burger (bun, lettuce, tomato, cheese, no patty) while the
    * forgotten patty waits on his plate. Hand-to-mouth loop and chewing. The burger is a
@@ -642,6 +764,14 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
     ch.root.traverse((c) => { if ((c as Mesh).isMesh) (c as Mesh).castShadow = false; });
     host.add(ch.root);
     const bone = (n: string) => ch.root.getObjectByName(n) as Object3D;
+    // gros ventre rond bien proéminent, même tissu que la chemise
+    const hips = bone('Hips');
+    if (hips) {
+      const paunch = new Mesh(new SphereGeometry(0.22, 16, 12), std(0x8a6d3b, 0.8, 0));
+      paunch.position.set(0, 0.07, 0.22);
+      paunch.scale.set(1.5, 1.25, 1.75);
+      hips.add(paunch);
+    }
     const armR = bone('UpperArmR');
     const foreR = bone('LowerArmR');
     const handR = bone('HandR');
@@ -678,7 +808,7 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
       const puzzled = k > 0.62 && k < 0.95 ? Math.sin(((k - 0.62) / 0.33) * Math.PI) : 0;
       head.rotation.set(-e * 0.35 + puzzled * 0.08, puzzled * 0.35, puzzled * 0.22);
     });
-    col.addCyl(x, z, 0.28, F, F + 1.8);
+    col.addCyl(x, z, 0.4, F, F + 1.8);
     const [wx, wz] = tr.p(x, z);
     npcs.push({
       x: wx, z: wz, voices: ['ck1'], r: 2.6, h: 1.85,
@@ -1232,6 +1362,7 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
     // hand dryer
     cube(M.white, X(-1.0), F + 1.2, Z(11.6), 0.3, 0.35, 0.2);
     tiktoker(X(-4.5), Z(9.3), Math.PI * 0.8);
+    sodom();
     // posters
     plane(posterTex('EPI', ['Casque', 'Lunettes', 'Chaussures', 'de sécurité'], '#001489'), X(-5.2), 2.05, r.maxZ - T - 0.03, 0.9, 1.3, Math.PI);
     plane(posterTex('DOUCHES', ['Eau chaude', '5 min maximum', 'Merci de laisser', 'propre'], '#2f78b8'), X(7.2 - T - 0.04), 2.2, Z(5.3) + 0, 0.9, 1.3, -Math.PI / 2);
@@ -1511,7 +1642,7 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
       }
       const near = VISITS.some((r) => px > r.minX - range && px < r.maxX + range && pz > r.minZ - range - 6 && pz < r.maxZ + range && px < r.maxX + range + 6);
       if (!near) return;
-      for (const a of anims) a(dt, time);
+      for (const a of anims) a(dt, time, px, pz);
     },
     nearest(px, pz) {
       let best: Interact | null = null;

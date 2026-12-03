@@ -616,11 +616,16 @@ export class Game {
     if (this.free) this.hud.hideBriefing();
     else this.hud.showBriefing();
     this.hud.setCount(0, this.world.checkpoints.defs.length);
+    if (this.life.ride.riding()) this.exitScooter();
+    this.life.ride.reset();
+    this.audio.setScooter(0, false);
     this.multiSpawn();
     this.syncBody();
   }
 
   toMenu(): void {
+    if (this.life.ride.riding()) this.exitScooter();
+    this.life.ride.reset();
     if (this.localCar >= 0) this.exitCar(true);
     this.hud.setUse(null);
     this.hud.setHorn(false);
@@ -780,6 +785,7 @@ export class Game {
 
   /** Snapshot sent when joining a room: positions and seat holders of the cars. */
   private applyCars(list: Array<{ i: number; x: number; z: number; yaw: number; set: boolean; seats: Array<string | null> }>): void {
+    if (this.life.ride.riding()) this.exitScooter();
     if (this.localCar >= 0) this.exitCar(false);
     for (let i = 0; i < CAR_COUNT; i++) {
       for (let s = 0; s < 4; s++) this.applySeat(i, s, null, true);
@@ -867,14 +873,53 @@ export class Game {
     this.audio.setEngine(car, undefined, 0, false);
   }
 
-  /** Contextual button / F key: get in or out of a car, or use what is nearby. */
+  private indoorAt(x: number, z: number): boolean {
+    return insideLec(x, z) || visitAt(x, z, 0) !== null;
+  }
+
+  private enterScooter(): void {
+    this.life.ride.mount();
+    const p = this.life.ride.pose();
+    this.player.place(p.x, 0, p.z, p.yaw);
+    this.player.speed = 0;
+    this.lookYaw = 0;
+    this.lookYawTarget = 0;
+    this.orbitYaw = this.player.yaw + Math.PI;
+    this.followYaw = this.orbitYaw;
+    this.camYaw = this.orbitYaw;
+    this.hud.toast('Scooter : ZQSD ou joystick pour conduire, F pour descendre.');
+  }
+
+  private exitScooter(): void {
+    if (!this.life.ride.riding()) return;
+    const at = this.life.ride.dismount(this.world.collision);
+    this.player.place(at.x, at.y, at.z, at.yaw);
+    this.player.speed = 0;
+    this.audio.setScooter(0, false);
+  }
+
+  /** Contextual button / F key: get in or out of a car or the scooter, or use what is nearby. */
   private useAction(): void {
     if (!this.playing || this.briefing || this.missionOver) return;
+    if (this.life.ride.riding()) {
+      this.exitScooter();
+      return;
+    }
     if (this.localCar >= 0) {
       this.exitCar(true);
       return;
     }
-    const near = this.vehicles.nearest(this.player.x, this.player.z);
+    const car = this.vehicles.nearest(this.player.x, this.player.z);
+    const scoot = this.life.ride.near(this.player.x, this.player.z);
+    if (scoot) {
+      const p = this.life.ride.pose();
+      const dS = Math.hypot(this.player.x - p.x, this.player.z - p.z);
+      if (!car || dS <= car.d + 0.15) {
+        this.enterScooter();
+        return;
+      }
+    }
+    const near = car;
     if (!near) {
       this.visits.nearest(this.player.x, this.player.z)?.run();
       return;
@@ -898,7 +943,18 @@ export class Game {
 
   private carFrame(dt: number, input: FrameInput): void {
     if (this.pendingSeat && performance.now() - this.pendingSeat.at > 2500) this.pendingSeat = null;
-    if (this.localCar >= 0) {
+    if (this.life.ride.riding()) {
+      if (!this.briefing && !this.missionOver) {
+        const impact = this.life.ride.drive(dt, { throttle: input.moveY, steer: input.moveX }, this.world.collision, (x, z) => this.indoorAt(x, z));
+        if (impact > 2.5) {
+          this.audio.sfx('bump');
+          this.shake = Math.max(this.shake, Math.min(0.3, impact * 0.025));
+        }
+      }
+      const p = this.life.ride.pose();
+      this.player.place(p.x, 0, p.z, p.yaw);
+      this.player.speed = Math.abs(p.speed);
+    } else if (this.localCar >= 0) {
       const car = this.localCar;
       if (this.mySeat === 0 && !this.briefing && !this.missionOver) {
         const impact = this.vehicles.drive(car, dt, { throttle: input.moveY, steer: input.moveX }, this.world.collision);
@@ -914,17 +970,25 @@ export class Game {
       this.player.speed = 0;
     }
     this.vehicles.update(dt, performance.now() / 1000, this.mySeat === 0 ? this.localCar : -1);
-    this.world.collision.setVehicles(this.vehicles.boxes(this.localCar));
+    const scootBox = this.life.ride.box();
+    this.world.collision.setVehicles(scootBox ? [...this.vehicles.boxes(this.localCar), scootBox] : this.vehicles.boxes(this.localCar));
     const engines = this.vehicles.engines();
     engines.forEach((e, i) => {
       const mine = i === this.localCar;
       this.audio.setEngine(i, mine ? undefined : { x: e.x, z: e.z }, Math.abs(e.speed) / 13.5, e.running);
     });
+    const scootEng = this.life.ride.engine();
+    this.audio.setScooter(Math.abs(scootEng.speed) / 18, scootEng.running);
     // contextual button
     let label: string | null = null;
     if (this.playing && !this.briefing && !this.missionOver) {
-      if (this.localCar >= 0) label = 'Descendre';
-      else if (this.vehicles.nearest(this.player.x, this.player.z)) label = 'Monter';
+      if (this.life.ride.riding() || this.localCar >= 0) label = 'Descendre';
+      else if (this.life.ride.near(this.player.x, this.player.z)) {
+        const car = this.vehicles.nearest(this.player.x, this.player.z);
+        const p = this.life.ride.pose();
+        const dS = Math.hypot(this.player.x - p.x, this.player.z - p.z);
+        label = !car || dS <= car.d + 0.15 ? 'Prendre le scooter' : 'Monter';
+      } else if (this.vehicles.nearest(this.player.x, this.player.z)) label = 'Monter';
       else label = this.visits.nearest(this.player.x, this.player.z)?.label ?? null;
     }
     this.visits.update(dt, this.player.x, this.player.z);
@@ -1006,7 +1070,7 @@ export class Game {
     audio.listen(this.player.x, this.player.z, dir.x, dir.z, lec, lec || visitAt(this.player.x, this.player.z, 0.2) !== null);
     const mission = this.playing && !this.free && !this.missionOver;
     audio.setAlarm(mission ? (this.missionTime <= 30 ? 1 : 0.45) : 0);
-    if (this.playing && this.localCar < 0 && !this.briefing && !this.missionOver && this.player.grounded && this.player.speed > 0.8) {
+    if (this.playing && this.localCar < 0 && !this.life.ride.riding() && !this.briefing && !this.missionOver && this.player.grounded && this.player.speed > 0.8) {
       this.stride += this.player.speed * dt;
       const every = this.player.running ? 2.9 : 2.1;
       if (this.stride >= every) {
@@ -1021,7 +1085,7 @@ export class Game {
 
   private publish(present: boolean): void {
     const speed = present ? this.player.speed : 0;
-    const anim = speed < 0.45 ? 'idle' : this.player.running ? 'run' : 'walk';
+    const anim = this.life.ride.riding() ? 'idle' : speed < 0.45 ? 'idle' : this.player.running ? 'run' : 'walk';
     this.net.sendPose({
       x: this.player.x,
       y: this.player.y,
@@ -1036,6 +1100,12 @@ export class Game {
     this.podium.visible = false;
     const rim = this.menuKey.userData.rim as SpotLight | undefined;
     if (rim) rim.intensity = 0;
+    if (this.life.ride.riding()) {
+      const seat = this.life.ride.seatWorld();
+      this.character.root.position.set(seat.x, seat.y, seat.z);
+      this.character.setYaw(seat.yaw);
+      return;
+    }
     if (this.localCar >= 0) {
       const seat = this.vehicles.seatWorld(this.localCar, this.mySeat);
       this.character.root.position.set(seat.x, seat.y, seat.z);
@@ -1068,8 +1138,8 @@ export class Game {
         // look pad, or the gamepad stick count as manipulating the view.
         const looking = input.lookHeld || lookMoving;
         const footLooking = input.lookPad || lookMoving;
-        if (this.localCar >= 0 || this.shotPitch !== null) {
-          // cars and scripted shots keep the previous follow + look-offset camera
+        if (this.localCar >= 0 || this.life.ride.riding() || this.shotPitch !== null) {
+          // cars, scooter and scripted shots keep the previous follow + look-offset camera
           if (looking && this.shotPitch === null) {
             this.lookYawTarget = Math.max(-1.15, Math.min(1.15, this.lookYawTarget - input.lookX * sens));
             this.pitchTarget = Math.max(0.22, Math.min(1.05, this.pitchTarget + input.lookY * sens));
@@ -1083,7 +1153,7 @@ export class Game {
           }
           this.lookYaw = dampAngle(this.lookYaw, this.lookYawTarget, 8, dt);
           if (this.shotPitch === null) this.camPitch = damp(this.camPitch, this.pitchTarget, 8, dt);
-          this.followYaw = dampAngle(this.followYaw, this.player.yaw + Math.PI, this.localCar >= 0 ? 2.4 : 3.2, dt);
+          this.followYaw = dampAngle(this.followYaw, this.player.yaw + Math.PI, this.localCar >= 0 || this.life.ride.riding() ? 2.4 : 3.2, dt);
           this.camYaw = this.followYaw + this.lookYaw;
         } else if (footLooking) {
           this.orbitYaw -= input.lookX * sens;
@@ -1102,11 +1172,12 @@ export class Game {
           this.camPitch = damp(this.camPitch, this.pitchTarget, 8, dt);
         }
         this.world.simulate(dt, this.player.x, this.player.z);
-        if (this.localCar < 0) {
+        if (this.localCar < 0 && !this.life.ride.riding()) {
           const indoor = insideLec(this.player.x, this.player.z) || visitAt(this.player.x, this.player.z, 0.2) !== null;
           if (!this.climber.step(dt, input, this.player, this.camYaw)) this.player.step(dt, input, this.world.collision, this.camYaw, indoor);
         }
-        if (!this.free && this.localCar < 0) this.operate(input);
+        if (!this.free && this.localCar < 0 && !this.life.ride.riding()) this.operate(input);
+        else if (this.playing && !this.briefing && !this.missionOver && this.life.ride.riding() && input.act) this.useAction();
       } else {
         this.world.simulate(dt, 0, 30);
       }
@@ -1125,7 +1196,7 @@ export class Game {
         });
       }
       this.soundFrame(dt);
-      const seated = this.playing && this.localCar >= 0;
+      const seated = this.playing && (this.localCar >= 0 || this.life.ride.riding());
       this.character.update({
         dt,
         sit: seated,
@@ -1182,8 +1253,12 @@ export class Game {
 
   private operate(input: FrameInput): void {
     const index = this.world.checkpoints.indexNear(this.player.x, this.player.y, this.player.z);
-    this.hud.setActHot(index >= 0 || (!this.climber.ladder && this.climber.near(this.player) !== null));
-    if (!input.act || index < 0) return;
+    this.hud.setActHot(index >= 0 || (!this.climber.ladder && this.climber.near(this.player) !== null) || this.life.ride.near(this.player.x, this.player.z));
+    if (!input.act) return;
+    if (index < 0) {
+      if (this.life.ride.near(this.player.x, this.player.z)) this.useAction();
+      return;
+    }
     const def = this.world.checkpoints.defs[index];
     this.world.checkpoints.setCollected(index, true);
     this.collectedIds.push(def.id);
@@ -1241,7 +1316,7 @@ export class Game {
     } else {
       this.menuKey.intensity = 0;
       const inside = insideControl(px, pz, 0.4) || visitAt(px, pz, 0.4) !== null;
-      const dist = this.shotDist > 0 ? this.shotDist : this.localCar >= 0 ? 9 : inside ? 3.9 : 6.6;
+      const dist = this.shotDist > 0 ? this.shotDist : this.localCar >= 0 ? 9 : this.life.ride.riding() ? 7.2 : inside ? 3.9 : 6.6;
       if (this.shotPitch !== null) this.camPitch = this.shotPitch;
       const cp = Math.cos(this.camPitch);
       this.desired.set(
