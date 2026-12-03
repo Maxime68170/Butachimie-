@@ -22,10 +22,15 @@ export type Pt = { x: number; z: number };
 
 /** East operators' table, south side, centre chair (seat 10). Faces the south screens / airlock. */
 export const RONFLEUR_AT: Pt = { x: -25.44, z: 26.85 };
-/** Standing operator just east of that chair, looking at the sleeper. */
-export const TENSION_AT: Pt = { x: -23.85, z: 27.35 };
+/**
+ * Standing operator on the other side of the LEC: the point-mirror of his old spot
+ * (-23.85, 27.35, south-east of the east table) through the middle of the hall, i.e.
+ * north-west of the west operators' table, inside the top screen arc, facing its screens.
+ */
+export const TENSION_AT: Pt = { x: -43.21, z: 23.85 };
 
-const TENSION_YAW = Math.atan2(RONFLEUR_AT.x - TENSION_AT.x, RONFLEUR_AT.z - TENSION_AT.z);
+/** Looks at the back of the west top screen arc (centre (-41.06, 22.85), r 4.22). */
+const TENSION_YAW = Math.atan2(-41.06 - TENSION_AT.x, 22.85 - 4.22 - TENSION_AT.z);
 
 /**
  * East-west corridor, the two central hall openings, the swing doors, a loop

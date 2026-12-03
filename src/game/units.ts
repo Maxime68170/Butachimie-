@@ -51,6 +51,9 @@ import {
   reactors53,
   reactors55b,
   type GearPoint,
+  columnSize,
+  columnLadderX,
+  HIGH_COLUMN,
 } from './layout';
 import { mats } from './materials';
 
@@ -255,16 +258,54 @@ function stair(ctx: Ctx, x: number, z0: number, z1: number, h: number): void {
   ctx.col.addBox(x - 0.6, x + 0.6, 0, h + 1.1, Math.min(z0, z1), Math.max(z0, z1) + 0.01);
 }
 
+/**
+ * Plateforme de tête de la colonne HIGH_COLUMN : caillebotis carré autour de la virole,
+ * trémie pour l'échelle (côté est), garde-corps complet (lisse, sous-lisse, plinthe, poteaux).
+ */
+function headDeck(ctx: Ctx): void {
+  const { g, rc, deckY: y, half: s } = HIGH_COLUMN;
+  const { x, z } = g;
+  const lx = columnLadderX(g, rc);
+  const h0 = lx - 0.45;
+  const h1 = lx + 0.75;
+  const deck = (x0: number, x1: number, z0: number, z1: number) =>
+    ctx.kit.box(mats.steelDark, (x0 + x1) / 2, y - 0.05, (z0 + z1) / 2, x1 - x0, 0.1, z1 - z0);
+  deck(x - s, h0, z - s, z + s);
+  deck(h1, x + s, z - s, z + s);
+  deck(h0, h1, z - s, z - 0.5);
+  deck(h0, h1, z + 0.5, z + s);
+  // support brackets under the deck
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    ctx.batch.beam(mats.steelDark, x + dx * rc * 0.7, y - 2.2, z + dz * rc * 0.7, x + dx * (s - 0.1), y - 0.1, z + dz * (s - 0.1), 0.08, 0.08, 'none');
+  }
+  ctx.col.addFloor(x - s, x + s, z - s, z + s, y);
+  const rail = (ax: number, az: number, bx: number, bz: number) => {
+    ctx.batch.beam(mats.lineYellow, ax, y + 1.1, az, bx, y + 1.1, bz, 0.06, 0.06, 'none');
+    ctx.batch.beam(mats.lineYellow, ax, y + 0.55, az, bx, y + 0.55, bz, 0.045, 0.045, 'none');
+    ctx.batch.beam(mats.lineYellow, ax, y + 0.08, az, bx, y + 0.08, bz, 0.02, 0.15, 'none');
+    ctx.col.addBox(Math.min(ax, bx) - 0.12, Math.max(ax, bx) + 0.12, y, y + 1.2, Math.min(az, bz) - 0.12, Math.max(az, bz) + 0.12);
+  };
+  rail(x - s, z - s, x + s, z - s);
+  rail(x - s, z + s, x + s, z + s);
+  rail(x - s, z - s, x - s, z + s);
+  rail(x + s, z - s, x + s, z + s);
+  for (const [px, pz] of [[x - s, z - s], [x + s, z - s], [x - s, z + s], [x + s, z + s], [x, z - s], [x, z + s], [x - s, z], [x + s, z]]) {
+    ctx.kit.box(mats.lineYellow, px, y + 0.55, pz, 0.07, 1.1, 0.07);
+  }
+  // safety cage around the ladder top, above the deck
+  for (const dz of [-0.42, 0.42]) ctx.kit.box(mats.lineYellow, lx + 0.3, y + 0.55, z + dz, 0.05, 1.1, 0.05);
+}
+
 // ================================================================ 55 A
 function distillation(ctx: Ctx): void {
   const P = plan55A;
   // columns on octagonal foundations: big ones 24 m, small ones 16-18 m
   for (const g of [...columns55aNorth, ...columns55aSouth]) {
     octagon(ctx, g);
-    const r = g.r ?? 1.5;
-    const big = r > 1.6;
-    addColumn(ctx.kit, ctx.col, g, big ? 24 : r > 1.15 ? 18 : 16, Math.max(0.75, r * 0.82));
+    const { h, rc } = columnSize(g);
+    addColumn(ctx.kit, ctx.col, g, h, rc);
   }
+  headDeck(ctx);
   // small secondary vessels and exchangers seen on the plan
   for (const [px, py, r, h] of [[364, 363, 0.65, 4.5], [403, 360, 0.6, 4], [842, 359, 0.55, 3.6], [147, 205, 0.55, 3.2], [825, 145, 0.5, 3], [555, 205, 0.45, 2.6]] as const) {
     addVessel(ctx.kit, ctx.col, P.x(px), P.z(py), r, h);

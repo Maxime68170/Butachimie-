@@ -1,5 +1,5 @@
 // Mission HCN smoke test on the new layout: mission mode, timer 5:00, each of the 10 valves operated
-// with the E key from walkable ground, win; foreman hidden behind his column; cars at the LEC parking.
+// with the E key from walkable ground (or from the column head deck for the high valve), win; foreman hidden behind his column; cars at the LEC parking.
 import puppeteer from 'puppeteer-core';
 
 const chrome = process.env.CHROME || '/opt/google/chrome/chrome';
@@ -25,11 +25,23 @@ try {
   console.log('vannes', defs.length);
   const positions = await page.evaluate(() => window.__nordchim.valvePositions?.() ?? null);
   if (!positions) throw new Error('valvePositions() manquant');
+  const spread = {};
+  for (const v of positions) spread[v.id.split('-')[0]] = (spread[v.id.split('-')[0]] ?? 0) + 1;
+  console.log('répartition', JSON.stringify(spread), 'en hauteur', positions.filter((v) => v.y > 1).map((v) => `${v.id}@${v.y}m`).join(', '));
+  if (positions.length !== 10) { console.log('FAIL 10 vannes attendues'); failed = true; }
   let n = 0;
+  // a high valve cannot be operated from the ground below it
+  for (const v of positions.filter((q) => q.y > 1)) {
+    await page.evaluate((x, z) => window.__nordchim.place(x, 0.2, z, 0), v.x + 0.6, v.z + 0.6);
+    await wait(400);
+    await page.keyboard.press('KeyE');
+    await wait(400);
+    if ((await page.evaluate(() => window.__nordchim.count)) !== 0) { console.log('FAIL vanne en hauteur manœuvrée depuis le sol', v.id); failed = true; }
+  }
   for (const v of positions) {
     let ok = false;
     for (const [dx, dz] of [[0, 0], [0, 1.1], [0, -1.1], [1.1, 0], [-1.1, 0], [0.8, 0.8], [-0.8, 0.8], [0.8, -0.8], [-0.8, -0.8]]) {
-      await page.evaluate((x, z) => window.__nordchim.place(x, 0.2, z, 0), v.x + dx, v.z + dz);
+      await page.evaluate((x, y, z) => window.__nordchim.place(x, y, z, 0), v.x + dx, v.y + 0.2, v.z + dz);
       await wait(400);
       const blocked = await page.evaluate(() => window.__nordchim.blockedHere?.() ?? false);
       if (blocked) continue;

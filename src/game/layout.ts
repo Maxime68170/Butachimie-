@@ -148,9 +148,31 @@ export const reactors53: GearPoint[] = [plan53A.p(140, 360, 27), plan53A.p(238, 
 /** Décanteurs (fûts horizontaux nord-sud), mélangeur vertical à leur extrémité nord. */
 export const mixers: GearPoint[] = [145, 280, 410].map((px) => plan53ST.p(px, 202, 37));
 
-function valve(id: string, name: string, x: number, z: number): ValveDef {
-  return { id, name, x, y: 0, z };
+function valve(id: string, name: string, x: number, z: number, y = 0): ValveDef {
+  return { id, name, x, y, z };
 }
+
+/** Taille d'une colonne de 55 A d'après son rayon de plan (même règle que units.ts). */
+export function columnSize(g: GearPoint): { h: number; rc: number } {
+  const r = g.r ?? 1.5;
+  return { h: r > 1.6 ? 24 : r > 1.15 ? 18 : 16, rc: Math.max(0.75, r * 0.82) };
+}
+
+/** Ladder of a column: rails on its east side (equipment.ts addColumn). */
+export function columnLadderX(g: GearPoint, rc: number): number {
+  return g.x + rc + 0.45;
+}
+
+/**
+ * Colonne de 55 A équipée d'une plateforme de tête avec garde-corps, desservie
+ * par son échelle : une vanne de la mission s'y trouve.
+ */
+export const HIGH_COLUMN = (() => {
+  const g = columns55aSouth[2];
+  const { h, rc } = columnSize(g);
+  const deckY = Math.round((h * 0.9 + 0.1) * 100) / 100;
+  return { g, h, rc, deckY, half: rc + 1.6 };
+})();
 
 /** Dix vannes au sol, à côté des appareils, hors des volumes de collision. */
 export const valves: ValveDef[] = [

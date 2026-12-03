@@ -28,6 +28,7 @@ import { createInput, type FrameInput } from './input';
 import { mobile, params } from './params';
 import type { Net } from './net';
 import { createPlayer } from './player';
+import { buildLadders, CLIMB_SPEED, createClimber, type Climber, type Ladder } from './ladders';
 import { createRemotes } from './remotes';
 import { insideControl, SDC_DOORS } from './controlroom';
 import { RONFLEUR_AT } from './ronfleur';
@@ -91,7 +92,7 @@ export type DebugAPI = {
   frame: (pitch: number, look: number, dist: number) => void;
   overview: (x: number | null, z?: number, height?: number, fov?: number) => void;
   /** Flood-fill walkable ground from a point; distance from each valve to the nearest reachable cell. */
-  valvePositions: () => Array<{ id: string; x: number; z: number }>;
+  valvePositions: () => Array<{ id: string; x: number; y: number; z: number }>;
   blockedHere: () => boolean;
   reach: (x: number, z: number) => { cells: number; valves: Array<{ id: string; d: number }>; spots: Record<string, boolean> };
   setMenuYaw: (yaw: number) => void;
@@ -110,6 +111,12 @@ export type DebugAPI = {
   inside: boolean;
   /** Jeff is inside the LEC or a visit building (no sprint). */
   indoor: boolean;
+  /** Ladder Jeff hangs on (null when walking). */
+  climb: { ladder: string | null; y: number };
+  audio: () => { leakTarget: number; leak: number; running: boolean; cowboyAsked: number; cowboyPlayed: number };
+  ladders: () => Array<{ id: string; x: number; z: number; base: number; top: number; deck: boolean; speed: number }>;
+  /** Walkable grid from (sx, sz): 0 blocked, 1 outdoors, 2 indoors (walk only), base64. */
+  navGrid: (sx: number, sz: number) => { x0: number; z0: number; S: number; nx: number; nz: number; data: string };
   use: () => void;
   visits: () => Record<string, unknown>;
   visitPrompt: () => string | null;
@@ -127,6 +134,8 @@ export class Game {
   private readonly world = buildWorld();
   private readonly character = createCharacter();
   private readonly player;
+  private readonly ladders: Ladder[];
+  private readonly climber: Climber;
   private readonly remotes;
   private readonly atmosphere;
   private readonly input;
@@ -298,6 +307,8 @@ export class Game {
     });
     const spawn = this.world.spots.spawn;
     this.player = createPlayer(spawn.x, spawn.z, spawn.yaw, this.world.collision);
+    this.ladders = buildLadders(this.world.collision);
+    this.climber = createClimber(this.ladders);
     this.followYaw = spawn.yaw + Math.PI;
     this.orbitYaw = this.followYaw;
     this.camYaw = this.followYaw;
@@ -360,6 +371,7 @@ export class Game {
         muted: false,
         inside: false,
         indoor: false,
+        climb: { ladder: null, y: 0 },
         use: () => this.useAction(),
         visits: () => this.visits.state(),
         visitPrompt: () => this.visits.nearest(this.player.x, this.player.z)?.label ?? null,
@@ -413,7 +425,46 @@ export class Game {
           this.camera.near = x !== null ? Math.max(0.08, height - 80) : 0.08;
           this.camera.updateProjectionMatrix();
         },
-        valvePositions: () => this.world.checkpoints.defs.map((d) => ({ id: d.id, x: d.x, z: d.z })),
+        valvePositions: () => this.world.checkpoints.defs.map((d) => ({ id: d.id, x: d.x, y: d.y, z: d.z })),
+        audio: () => this.audio.stats(),
+        ladders: () => this.ladders.map((l) => ({ id: l.id, x: l.x, z: l.z, base: l.base, top: l.top, deck: l.deck, speed: CLIMB_SPEED })),
+        navGrid: (sx: number, sz: number) => {
+          const col = this.world.collision;
+          const S = 0.5;
+          const x0 = FENCE.minX - 30;
+          const z0 = FENCE.minZ - 6;
+          const nx = Math.ceil((FENCE.maxX - FENCE.minX + 60) / S);
+          const nz = Math.ceil((FENCE.maxZ - FENCE.minZ + 50) / S);
+          const grid = new Uint8Array(nx * nz);
+          const feet = new Float32Array(nx * nz);
+          const q: number[] = [];
+          const start = Math.round((sx - x0) / S) + Math.round((sz - z0) / S) * nx;
+          grid[start] = 1;
+          feet[start] = col.support(sx, sz, 0.3, false);
+          q.push(start);
+          while (q.length) {
+            const c = q.pop() as number;
+            const cx = c % nx;
+            const cz = (c - cx) / nx;
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const ix = cx + dx;
+              const iz = cz + dz;
+              if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) continue;
+              const n = ix + iz * nx;
+              if (grid[n]) continue;
+              const wx = x0 + ix * S;
+              const wz = z0 + iz * S;
+              const fy = col.support(wx, wz, feet[c], false);
+              if (fy < feet[c] - 0.6 || col.blocked(wx, wz, fy)) continue;
+              grid[n] = insideControl(wx, wz, 0.2) || visitAt(wx, wz, 0.2) !== null ? 2 : 1;
+              feet[n] = fy;
+              q.push(n);
+            }
+          }
+          let bin = '';
+          for (let i = 0; i < grid.length; i++) bin += String.fromCharCode(grid[i]);
+          return { x0, z0, S, nx, nz, data: btoa(bin) };
+        },
         blockedHere: () => this.world.collision.blocked(this.player.x, this.player.z, this.player.y),
         reach: (sx: number, sz: number) => {
           const col = this.world.collision;
@@ -501,6 +552,7 @@ export class Game {
         muted: { get: () => this.audio.muted() },
         inside: { get: () => insideControl(this.player.x, this.player.z) },
         indoor: { get: () => insideControl(this.player.x, this.player.z, 0.2) || visitAt(this.player.x, this.player.z, 0.2) !== null },
+        climb: { get: () => ({ ladder: this.climber.ladder?.id ?? null, y: this.player.y }) },
         carState: { get: () => ({ local: this.localCar, seat: this.mySeat }) },
       });
       window.__nordchim = api;
@@ -952,7 +1004,8 @@ export class Game {
     const audio = this.audio;
     const dir = this.scratch;
     this.camera.getWorldDirection(dir);
-    audio.listen(this.player.x, this.player.z, dir.x, dir.z, insideControl(this.player.x, this.player.z, 0.2));
+    const lec = insideControl(this.player.x, this.player.z, 0.2);
+    audio.listen(this.player.x, this.player.z, dir.x, dir.z, lec, lec || visitAt(this.player.x, this.player.z, 0.2) !== null);
     const mission = this.playing && !this.free && !this.missionOver;
     audio.setAlarm(mission ? (this.missionTime <= 30 ? 1 : 0.45) : 0);
     if (this.playing && this.localCar < 0 && !this.briefing && !this.missionOver && this.player.grounded && this.player.speed > 0.8) {
@@ -1053,7 +1106,7 @@ export class Game {
         this.world.simulate(dt, this.player.x, this.player.z);
         if (this.localCar < 0) {
           const indoor = insideControl(this.player.x, this.player.z, 0.2) || visitAt(this.player.x, this.player.z, 0.2) !== null;
-          this.player.step(dt, input, this.world.collision, this.camYaw, indoor);
+          if (!this.climber.step(dt, input, this.player, this.camYaw)) this.player.step(dt, input, this.world.collision, this.camYaw, indoor);
         }
         if (!this.free && this.localCar < 0) this.operate(input);
       } else {
@@ -1131,7 +1184,7 @@ export class Game {
 
   private operate(input: FrameInput): void {
     const index = this.world.checkpoints.indexNear(this.player.x, this.player.y, this.player.z);
-    this.hud.setActHot(index >= 0);
+    this.hud.setActHot(index >= 0 || (!this.climber.ladder && this.climber.near(this.player) !== null));
     if (!input.act || index < 0) return;
     const def = this.world.checkpoints.defs[index];
     this.world.checkpoints.setCollected(index, true);

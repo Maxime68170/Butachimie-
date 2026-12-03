@@ -19,6 +19,7 @@ import {
   PlaneGeometry,
   PointLight,
   RepeatWrapping,
+  SphereGeometry,
   SRGBColorSpace,
   Texture,
 } from 'three';
@@ -379,6 +380,36 @@ const EXTERIOR: Record<VisitId, MeshStandardMaterial> = {
 const liquidMat = (c: number) => new MeshStandardMaterial({ color: c, roughness: 0.15, metalness: 0.02, emissive: new Color(c), emissiveIntensity: 0.25, transparent: true, opacity: 0.85 });
 const COLORS = [0x3ecf8e, 0x49c2ff, 0xf0c14a, 0xe25b4a, 0xc9a0ff, 0xf08ac2];
 
+/** Phone screen: a vertical video app with a red record dot and hearts. */
+function phoneTex(): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 48;
+  canvas.height = 100;
+  const c = canvas.getContext('2d');
+  if (c) {
+    const g = c.createLinearGradient(0, 0, 0, 100);
+    g.addColorStop(0, '#ff3b7a');
+    g.addColorStop(0.55, '#5a3cff');
+    g.addColorStop(1, '#16c7e8');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 48, 100);
+    c.fillStyle = 'rgba(255,255,255,0.85)';
+    c.beginPath();
+    c.arc(24, 40, 9, 0, Math.PI * 2);
+    c.fill();
+    c.fillRect(17, 50, 14, 22);
+    c.fillStyle = '#ff2d2d';
+    c.beginPath();
+    c.arc(24, 90, 5, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#fff';
+    for (const [hx, hy] of [[40, 30], [41, 48], [40, 66]]) c.fillRect(hx - 3, hy - 3, 6, 6);
+  }
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}
+
 // ---------------------------------------------------------------- build
 
 type Anim = (dt: number, time: number) => void;
@@ -439,6 +470,221 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
         ch.setYaw(Math.atan2(lx - x, lz - z));
       },
     });
+  };
+  /**
+   * Red-haired worker shooting TikToks: phone held up in selfie mode (lit screen facing him,
+   * flash LED on the back), looping shoulder/arm dance. Props are children of his bones,
+   * so they follow the rotated building `host` (no ghosts in the yard).
+   */
+  const tiktoker = (x: number, z: number, yaw: number): void => {
+    const tr = cur;
+    const ch = createCharacter({
+      simple: true, gear: false, cloth: std(0x2b2f3a, 0.75, 0), skin: std(0xf3cfb3, 0.6, 0), hair: std(0xc4471c, 0.75, 0),
+      shoes: std(0xe8e8e8, 0.6, 0), accent: std(0xf05a28, 0.6, 0), scale: 0.97,
+    });
+    ch.root.position.set(x, F + 0.02, z);
+    ch.setYaw(yaw);
+    ch.root.traverse((c) => { if ((c as Mesh).isMesh) (c as Mesh).castShadow = false; });
+    host.add(ch.root);
+    const bone = (n: string) => ch.root.getObjectByName(n) as Object3D;
+    const armR = bone('UpperArmR');
+    const foreR = bone('LowerArmR');
+    const handR = bone('HandR');
+    const armL = bone('UpperArmL');
+    const foreL = bone('LowerArmL');
+    const chest = bone('Chest');
+    const hips = bone('Hips');
+    const head = bone('Head');
+    // short red beard and moustache (he is a man: male body, Edge-TTS male voice)
+    const ginger = std(0xb5401a, 0.85, 0);
+    const beard = new Mesh(new SphereGeometry(0.11, 14, 6, 0, Math.PI, Math.PI * 0.56, Math.PI * 0.3), ginger);
+    beard.position.set(0, 0.02, 0.012);
+    head.add(beard);
+    const stache = new Mesh(new BoxGeometry(0.06, 0.012, 0.014), ginger);
+    stache.position.set(0, -0.005, 0.104);
+    head.add(stache);
+    // smartphone in the right hand, portrait, screen toward his face
+    const phone = new Group();
+    const body = new Mesh(new BoxGeometry(0.075, 0.15, 0.012), new MeshStandardMaterial({ color: 0x15171c, roughness: 0.35, metalness: 0.6 }));
+    phone.add(body);
+    const screen = new Mesh(new PlaneGeometry(0.066, 0.138), new MeshBasicMaterial({ map: phoneTex(), toneMapped: false }));
+    screen.position.z = 0.0065;
+    phone.add(screen);
+    const flash = new Mesh(new PlaneGeometry(0.014, 0.014), new MeshBasicMaterial({ color: 0xfff6d8, toneMapped: false }));
+    flash.position.set(0.022, 0.058, -0.0065);
+    flash.rotation.y = Math.PI;
+    phone.add(flash);
+    phone.position.set(0, -0.09, 0.03);
+    handR.add(phone);
+    let t = Math.random() * 3;
+    anims.push((dt) => {
+      t += dt;
+      ch.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });
+      const beat = t * Math.PI * 2 * 1.05;
+      const s = Math.sin(beat);
+      const c = Math.cos(beat * 0.5);
+      // selfie arm: raised in front, forearm bent so the phone faces him at arm's length
+      armR.rotation.set(-1.25 + s * 0.05, 0.1, -0.25 + c * 0.05);
+      foreR.rotation.set(-0.75, 0, 0);
+      handR.rotation.set(0.5, Math.PI, 0);
+      // free arm: dance moves (wave, point, hip)
+      armL.rotation.set(-0.6 - Math.max(0, s) * 1.1, 0, 0.35 + Math.max(0, -s) * 0.6);
+      foreL.rotation.set(-0.6 - Math.abs(c) * 0.6, 0, 0);
+      chest.rotation.set(0, s * 0.18, s * 0.08);
+      hips.position.y = 0.96 + Math.abs(s) * 0.035;
+      hips.rotation.y = -s * 0.1;
+      head.rotation.set(-0.12, -s * 0.12, c * 0.1);
+    });
+    col.addCyl(x, z, 0.3, F, F + 1.8);
+    const [wx, wz] = tr.p(x, z);
+    npcs.push({
+      // the talker loop starts at index 1: tk1 is the first line heard, then tk2, tk3
+      x: wx, z: wz, voices: ['tk3', 'tk1', 'tk2'], r: 3.8, h: 1.85,
+      turn: (px, pz) => {
+        const [lx, lz] = tr.inv(px, pz);
+        ch.setYaw(Math.atan2(lx - x, lz - z));
+      },
+    });
+    flags.tiktoker = { x: wx, z: wz };
+  };
+  /**
+   * Seated man eating a flat burger (bun, lettuce, tomato, cheese, no patty) while the
+   * forgotten patty waits on his plate. Hand-to-mouth loop and chewing. The burger is a
+   * child of his hand bone and the plate is batched in `host`: no ghosts.
+   */
+  const burgerMan = (x: number, z: number, tx: number, tz: number): void => {
+    const tr = cur;
+    const yaw = Math.atan2(tx - x, tz - z);
+    const ch = createCharacter({
+      simple: true, gear: false, pose: 'sit', cloth: std(0x3d6b4f, 0.8, 0), skin: std(0xe0b090, 0.6, 0), hair: std(0x3b2a1e, 0.8, 0),
+      shoes: std(0x241c18, 0.7, 0), scale: 1.0,
+    });
+    ch.root.position.set(x + Math.sin(yaw) * 0.05, F + 0.02, z + Math.cos(yaw) * 0.05);
+    ch.setYaw(yaw);
+    ch.root.traverse((c) => { if ((c as Mesh).isMesh) (c as Mesh).castShadow = false; });
+    host.add(ch.root);
+    const bone = (n: string) => ch.root.getObjectByName(n) as Object3D;
+    const armR = bone('UpperArmR');
+    const foreR = bone('LowerArmR');
+    const handR = bone('HandR');
+    const armL = bone('UpperArmL');
+    const foreL = bone('LowerArmL');
+    const head = bone('Head');
+    // flat burger in his right hand: bun, lettuce, tomato, cheese, bun - no patty
+    const burger = new Group();
+    const layer = (color: number, r: number, h: number, y: number, rough = 0.7): void => {
+      const m = new Mesh(new CylinderGeometry(r, r * 0.98, h, 16), new MeshStandardMaterial({ color, roughness: rough }));
+      m.position.y = y;
+      burger.add(m);
+    };
+    layer(0xd9a35a, 0.06, 0.016, 0);
+    layer(0x5fae3a, 0.066, 0.006, 0.011);
+    layer(0xd8392b, 0.055, 0.006, 0.017, 0.5);
+    const cheese = new Mesh(new BoxGeometry(0.1, 0.004, 0.1), new MeshStandardMaterial({ color: 0xf6c12e, roughness: 0.5 }));
+    cheese.position.y = 0.022;
+    cheese.rotation.y = Math.PI / 4;
+    burger.add(cheese);
+    const top = new Mesh(new SphereGeometry(0.062, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), new MeshStandardMaterial({ color: 0xd9a35a, roughness: 0.65 }));
+    top.scale.y = 0.38;
+    top.position.y = 0.026;
+    burger.add(top);
+    burger.rotation.x = Math.PI / 2;
+    burger.position.set(0, -0.07, 0.04);
+    handR.add(burger);
+    // tray, plate, the forgotten patty, fries and a cup, in front of him on the table
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    const px = x + fx * 0.48;
+    const pz = z + fz * 0.48;
+    cube(M.navy, px, F + 0.755, pz, 0.36, 0.02, 0.46);
+    cylinder(M.white, px, F + 0.775, pz, 0.13, 0.015, 16);
+    cylinder(liquidMat(0x5a3220), px, F + 0.79, pz + 0.03, 0.058, 0.022, 14);
+    cube(liquidMat(0xf2c94c), px + 0.06, F + 0.79, pz - 0.07, 0.07, 0.03, 0.04);
+    cylinder(M.white, px - 0.12, F + 0.775, pz - 0.17, 0.035, 0.09, 8);
+    let t = Math.random() * 3;
+    anims.push((dt) => {
+      t += dt;
+      ch.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false, sit: true });
+      // 2.8 s loop: lift to the mouth, two bites, back down
+      const k = (t % 2.8) / 2.8;
+      const up = k < 0.25 ? k / 0.25 : k < 0.7 ? 1 : k < 0.9 ? 1 - (k - 0.7) / 0.2 : 0;
+      const e = up * up * (3 - 2 * up);
+      armR.rotation.set(-0.55 - e * 0.55, 0, -0.12 - e * 0.2);
+      foreR.rotation.set(-1.0 - e * 1.15, 0, 0);
+      handR.rotation.set(0.2, 0, 0);
+      armL.rotation.set(-0.5, 0, 0.12);
+      foreL.rotation.set(-1.1, 0, 0);
+      const chew = Math.max(0, Math.sin(t * 9)) * (k > 0.3 ? 1 : 0.4);
+      head.rotation.set(0.12 * e - chew * 0.06, 0, 0);
+    });
+    const [wx, wz] = tr.p(x, z);
+    npcs.push({
+      // talker loop starts at index 1: bg1 first, then bg2
+      x: wx, z: wz, voices: ['bg2', 'bg1'], r: 3.4, h: 1.35,
+      // seated and busy eating: he does not swivel toward the player
+      turn: () => undefined,
+    });
+    flags.burger = { x: wx, z: wz };
+  };
+  /**
+   * Standing man drinking a red Coke can in front of the drinks machine, with a puzzled
+   * glance at the machine between sips. The can is a child of his hand bone (host frame).
+   */
+  const cokeMan = (x: number, z: number, mx: number, mz: number): void => {
+    const tr = cur;
+    const yaw = Math.atan2(mx - x, mz - z);
+    const ch = createCharacter({
+      simple: true, gear: false, cloth: std(0x8a6d3b, 0.8, 0), skin: std(0x8d5524, 0.6, 0), hair: std(0x111111, 0.8, 0),
+      shoes: std(0x2a2a2a, 0.7, 0), glasses: true, scale: 1.02,
+    });
+    ch.root.position.set(x, F + 0.02, z);
+    ch.setYaw(yaw);
+    ch.root.traverse((c) => { if ((c as Mesh).isMesh) (c as Mesh).castShadow = false; });
+    host.add(ch.root);
+    const bone = (n: string) => ch.root.getObjectByName(n) as Object3D;
+    const armR = bone('UpperArmR');
+    const foreR = bone('LowerArmR');
+    const handR = bone('HandR');
+    const armL = bone('UpperArmL');
+    const head = bone('Head');
+    const can = new Group();
+    const red = new MeshStandardMaterial({ color: 0xd2161e, roughness: 0.3, metalness: 0.55 });
+    const alu = new MeshStandardMaterial({ color: 0xd9dde2, roughness: 0.25, metalness: 0.85 });
+    const shell = new Mesh(new CylinderGeometry(0.033, 0.033, 0.115, 14), red);
+    can.add(shell);
+    for (const y of [0.0625, -0.0625]) {
+      const lid = new Mesh(new CylinderGeometry(0.03, 0.031, 0.01, 14), alu);
+      lid.position.y = y;
+      can.add(lid);
+    }
+    const wave = new Mesh(new CylinderGeometry(0.0335, 0.0335, 0.012, 14, 1, true), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
+    wave.position.y = 0.01;
+    wave.rotation.z = 0.25;
+    can.add(wave);
+    can.position.set(0, -0.08, 0.035);
+    handR.add(can);
+    let t = Math.random() * 4;
+    anims.push((dt) => {
+      t += dt;
+      ch.update({ dt, speed: 0, moving: false, grounded: true, vy: 0, running: false });
+      // 4 s loop: sip (can to the mouth, head back), lower it, puzzled look at the machine
+      const k = (t % 4) / 4;
+      const up = k < 0.15 ? k / 0.15 : k < 0.45 ? 1 : k < 0.58 ? 1 - (k - 0.45) / 0.13 : 0;
+      const e = up * up * (3 - 2 * up);
+      armR.rotation.set(-0.45 - e * 0.75, 0, -0.1 - e * 0.25);
+      foreR.rotation.set(-0.9 - e * 1.25, 0, 0);
+      handR.rotation.set(e * 0.6, 0, 0);
+      armL.rotation.set(0, 0, 0.12);
+      const puzzled = k > 0.62 && k < 0.95 ? Math.sin(((k - 0.62) / 0.33) * Math.PI) : 0;
+      head.rotation.set(-e * 0.35 + puzzled * 0.08, puzzled * 0.35, puzzled * 0.22);
+    });
+    col.addCyl(x, z, 0.28, F, F + 1.8);
+    const [wx, wz] = tr.p(x, z);
+    npcs.push({
+      x: wx, z: wz, voices: ['ck1'], r: 2.6, h: 1.85,
+      turn: () => undefined,
+    });
+    flags.coke = { x: wx, z: wz };
   };
   const tree = (x: number, z: number): void => {
     const t = createXmasTree(2.9);
@@ -985,6 +1231,7 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
     }, 1.8);
     // hand dryer
     cube(M.white, X(-1.0), F + 1.2, Z(11.6), 0.3, 0.35, 0.2);
+    tiktoker(X(-4.5), Z(9.3), Math.PI * 0.8);
     // posters
     plane(posterTex('EPI', ['Casque', 'Lunettes', 'Chaussures', 'de sécurité'], '#001489'), X(-5.2), 2.05, r.maxZ - T - 0.03, 0.9, 1.3, Math.PI);
     plane(posterTex('DOUCHES', ['Eau chaude', '5 min maximum', 'Merci de laisser', 'propre'], '#2f78b8'), X(7.2 - T - 0.04), 2.2, Z(5.3) + 0, 0.9, 1.3, -Math.PI / 2);
@@ -1117,6 +1364,8 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
         }
       }
     }
+    // the man who forgot the steak in his burger: west chair (south) of the south-east table
+    burgerMan(X(3.9 - 0.68), Z(8.6 + 0.4), X(3.9), Z(8.6 + 0.4));
     // self-service counter on the west wall
     {
       const x = X(-6.15);
@@ -1197,6 +1446,8 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
     };
     dispense('distributeur-boissons', 'boissons', 8.6);
     dispense('distributeur-snacks', 'snacks', 7.1);
+    // a man drinking a Coke in front of the drinks machine (south of its button panel, leaving it usable)
+    cokeMan(X(5.6), Z(9.55), X(6.25), Z(8.75));
     // water cooler, clock, plant, notice
     cube(M.white, X(6.7), F, Z(2.6), 0.4, 1.0, 0.4);
     cube(liquidMat(0x49c2ff), X(6.7), F + 1.0, Z(2.6), 0.3, 0.4, 0.3);

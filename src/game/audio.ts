@@ -17,7 +17,7 @@ export type VoiceId =
   | 'e1' | 'e2' | 'e3' | 'e4' | 'e5'
   | 't1' | 't2' | 't3'
   | 'f1' | 'f2' | 'f3'
-  | 'h1' | 'q1' | 'y1';
+  | 'h1' | 'q1' | 'y1' | 'tk1' | 'tk2' | 'tk3' | 'bg1' | 'bg2' | 'ck1';
 
 /** Text of every clip: bubble text and speechSynthesis fallback. */
 export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; speech?: Array<{ text: string; lang: 'fr-FR' | 'de-DE' }> }> = {
@@ -65,7 +65,16 @@ export const VOICES: Record<VoiceId, { text: string; lang: 'fr-FR' | 'de-DE'; sp
   h1: { text: "Christophe, c'est l'heure de la tension !", lang: 'fr-FR' },
   q1: { text: 'Bonjooouuur, je suis la reine de la queue !', lang: 'fr-FR' },
   y1: { text: 'YIIIHAAAAA !', lang: 'fr-FR' },
+  ck1: { text: "Mais pourtant, j'avais demandé une bouteille d'eau…", lang: 'fr-FR' },
+  bg1: { text: 'Mmh… il est bizarre ce burger.', lang: 'fr-FR' },
+  bg2: { text: "Ah mince… j'ai oublié le steak !", lang: 'fr-FR' },
+  tk1: { text: "Salut les copains ! Aujourd'hui, on est au vestiaire de Butachimie !", lang: 'fr-FR' },
+  tk2: { text: 'Likez, abonnez-vous, et partagez la vidéo !', lang: 'fr-FR' },
+  tk3: { text: "Attends, je la refais, j'ai mal cadré !", lang: 'fr-FR' },
 };
+
+/** Seconds of sound effect played before a line (cowboy: spurs jingle then a whip crack before « YIIIHAAAAA ! »). */
+export const VOICE_PRELUDE: Partial<Record<VoiceId, number>> = { y1: 0.95 };
 
 /** The side buttons, in order. */
 export const LINES: VoiceId[] = ['l1', 'l2', 'l3', 'l4'];
@@ -82,7 +91,9 @@ export type AudioBus = {
   muted: () => boolean;
   toggleMute: () => boolean;
   /** Listener position and forward direction (xz), plus whether we are inside the LEC. */
-  listen: (x: number, z: number, fx: number, fz: number, inside: boolean) => void;
+  listen: (x: number, z: number, fx: number, fz: number, inside: boolean, indoor?: boolean) => void;
+  /** Debug: outdoor leak/steam bus (target and current gain), cowboy prelude counters. */
+  stats: () => { leakTarget: number; leak: number; running: boolean; cowboyAsked: number; cowboyPlayed: number };
   voice: (id: VoiceId, at?: At) => void;
   sfx: (kind: Sfx, at?: At) => void;
   step: (surface: Surface, running: boolean) => void;
@@ -103,6 +114,12 @@ export function createAudio(): AudioBus {
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   let ambient: GainNode | null = null;
+  /** Steam hiss, leaks and pump rumble: outdoor sources, faded out in any building. */
+  let leakBus: GainNode | null = null;
+  let leakTarget = 1;
+  let cowboyBuf: AudioBuffer | null = null;
+  let cowboyAsked = 0;
+  let cowboyPlayed = 0;
   let indoor: BiquadFilterNode | null = null;
   let alarmGain: GainNode | null = null;
   let alarmOsc: OscillatorNode | null = null;
@@ -116,7 +133,7 @@ export function createAudio(): AudioBus {
   } catch {
     /* private mode */
   }
-  const L = { x: 0, z: 0, fx: 0, fz: 1, inside: false };
+  const L = { x: 0, z: 0, fx: 0, fz: 1, inside: false, indoor: false };
   let fires: At[] = [];
   let snoreAt: At | null = null;
   let snoreBuf: AudioBuffer | null = null;
@@ -167,6 +184,9 @@ export function createAudio(): AudioBus {
     ambient.gain.value = 0.9;
     ambient.connect(indoor);
     indoor.connect(master);
+    leakBus = audio.createGain();
+    leakBus.gain.value = leakTarget;
+    leakBus.connect(ambient);
 
     // factory hum: low noise plus mains harmonics
     const hum = audio.createGain();
@@ -203,7 +223,7 @@ export function createAudio(): AudioBus {
     lfo.connect(lfoGain);
     lfoGain.connect(hiss.gain);
     lfo.start();
-    hiss.connect(ambient);
+    hiss.connect(leakBus);
 
     // pumps: slow pulsing rumble
     const pump = audio.createOscillator();
@@ -222,7 +242,7 @@ export function createAudio(): AudioBus {
     pulseGain.connect(pumpGain.gain);
     pump.connect(pumpLow);
     pumpLow.connect(pumpGain);
-    pumpGain.connect(ambient);
+    pumpGain.connect(leakBus);
     pump.start();
     pulse.start();
 
@@ -401,6 +421,18 @@ export function createAudio(): AudioBus {
           /* the speechSynthesis fallback covers this clip */
         });
     }
+    fetch('/audio/cowboy.mp3')
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((buf) => new Promise<AudioBuffer>((resolve, reject) => {
+        const p = audio.decodeAudioData(buf, resolve, reject);
+        if (p && typeof p.then === 'function') p.then(resolve, reject);
+      }))
+      .then((decoded) => {
+        cowboyBuf = decoded;
+      })
+      .catch(() => {
+        /* the line plays alone */
+      });
     fetch('/audio/ronfle.mp3')
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
       .then((buf) => new Promise<AudioBuffer>((resolve, reject) => {
@@ -449,7 +481,11 @@ export function createAudio(): AudioBus {
       if (mute && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
       return mute;
     },
-    listen(x, z, fx, fz, inside) {
+    stats() {
+      return { leakTarget, leak: leakBus ? leakBus.gain.value : leakTarget, running: ctx?.state === 'running', cowboyAsked, cowboyPlayed };
+    },
+    listen(x, z, fx, fz, inside, indoor = inside) {
+      L.indoor = indoor;
       L.x = x;
       L.z = z;
       const n = Math.hypot(fx, fz) || 1;
@@ -458,6 +494,7 @@ export function createAudio(): AudioBus {
       L.inside = inside;
     },
     voice(id, at) {
+      if (VOICE_PRELUDE[id]) cowboyAsked += 1;
       if (mute) return;
       const audio = ctx;
       const sp = spatial(at);
@@ -471,7 +508,16 @@ export function createAudio(): AudioBus {
       const src = audio.createBufferSource();
       src.buffer = clip;
       route(audio, src, 0.95 * sp.gain, sp.pan);
-      src.start();
+      const pre = VOICE_PRELUDE[id] ?? 0;
+      if (pre > 0 && cowboyBuf) {
+        // spurs + whip at the cowboy's spot, a touch quieter than his yell
+        const fx = audio.createBufferSource();
+        fx.buffer = cowboyBuf;
+        route(audio, fx, 0.7 * sp.gain, sp.pan);
+        fx.start();
+        cowboyPlayed += 1;
+        src.start(audio.currentTime + pre);
+      } else src.start();
     },
     sfx(kind, at) {
       if (mute || !context()) return;
@@ -559,6 +605,14 @@ export function createAudio(): AudioBus {
         indoor.frequency.setTargetAtTime(L.inside ? 520 : 18000, now, 0.2);
         ambient.gain.setTargetAtTime(L.inside ? 0.5 : 0.9, now, 0.3);
       }
+      // leaks and steam are outdoor sources: quick (~0.3 s) click-free fade in any building
+      const lt = L.indoor ? 0 : 1;
+      if (leakBus && lt !== leakTarget) {
+        leakBus.gain.cancelScheduledValues(now);
+        leakBus.gain.setValueAtTime(leakBus.gain.value, now);
+        leakBus.gain.linearRampToValueAtTime(lt, now + 0.3);
+      }
+      leakTarget = lt;
       updateSnore(now);
       if (mute) return;
       let nearest = Infinity;

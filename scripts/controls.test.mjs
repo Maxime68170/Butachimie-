@@ -219,3 +219,120 @@ test('à l\'intérieur on ne peut que marcher, à l\'extérieur on peut courir',
     await browser.close();
   }
 });
+
+test("échelles : avancer vers l'échelle fait grimper, débarquement sur la plateforme, E pour redescendre, saut pour lâcher", { timeout: 600000 }, async () => {
+  const browser = await puppeteer.launch({
+    executablePath: chrome, headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl',
+      '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=640,400'],
+  });
+  try {
+    const page = await browser.newPage();
+    await boot(page);
+    const ladders = await page.evaluate(() => window.__nordchim.ladders());
+    console.log('échelles', ladders.length, ladders.map((l) => l.id).join(' '));
+    assert.ok(ladders.length >= 8, `trop peu d'échelles praticables (${ladders.length})`);
+    const deck = ladders.find((l) => l.deck);
+    assert.ok(deck, 'pas d\'échelle desservant une plateforme de tête');
+    const st = () => page.evaluate(() => ({ ...window.__nordchim.climb, x: window.__nordchim.x, z: window.__nordchim.z, grounded: window.__nordchim.grounded }));
+    const until = async (pred, ms) => {
+      const t0 = Date.now();
+      let s = await st();
+      while (!pred(s) && Date.now() - t0 < ms) { await wait(60); s = await st(); }
+      return s;
+    };
+
+    // 1) virtual stick (same path as the gamepad stick): walk into the ladder from 0.6 m out, keep pushing
+    await page.evaluate((x, z) => window.__nordchim.place(x, 0, z, -Math.PI / 2), deck.x + 0.6, deck.z);
+    await wait(200);
+    const t0 = await page.evaluate(() => window.__nordchim.playTime);
+    await page.evaluate(() => window.__nordchim.setStick(0, 1, true));
+    const hooked = await until((s) => s.ladder === deck.id, 15000);
+    assert.equal(hooked.ladder, deck.id, `Jeff ne s'accroche pas à l'échelle : ${JSON.stringify(hooked)}`);
+    const mid = await until((s) => s.y > 4, 40000);
+    assert.ok(mid.ladder === deck.id && Math.hypot(mid.x - deck.x, mid.z - deck.z) < 0.3, `montée hors de l'échelle : ${JSON.stringify(mid)}`);
+    const top = await until((s) => s.ladder === null && s.y > deck.top - 0.2, 90000);
+    const t1 = await page.evaluate(() => window.__nordchim.playTime);
+    await page.evaluate(() => window.__nordchim.clearStick());
+    console.log('sommet', JSON.stringify(top), `montée ${(t1 - t0).toFixed(1)} s pour ${deck.top.toFixed(1)} m`);
+    assert.ok(top.ladder === null && Math.abs(top.y - deck.top) < 0.15, `pas de débarquement sur la plateforme : ${JSON.stringify(top)}`);
+    await wait(800);
+    const stand = await st();
+    assert.ok(Math.abs(stand.y - deck.top) < 0.15 && stand.grounded, `Jeff ne tient pas sur la plateforme : ${JSON.stringify(stand)}`);
+    // the guard-rail holds: running outward from the deck does not drop Jeff
+    await page.evaluate((x, y, z) => window.__nordchim.place(x, y, z, Math.PI), deck.x - 1.0, deck.top, deck.z - 1.2);
+    await page.evaluate(() => window.__nordchim.setStick(0, 1, true));
+    await wait(1500);
+    await page.evaluate(() => window.__nordchim.clearStick());
+    const rail = await st();
+    console.log('garde-corps', JSON.stringify(rail));
+    assert.ok(Math.abs(rail.y - deck.top) < 0.15, `Jeff passe le garde-corps : ${JSON.stringify(rail)}`);
+
+    // 2) keyboard: back on the hatch, E grabs the ladder, S climbs down to the ground
+    await page.evaluate((x, y, z) => window.__nordchim.place(x, y, z, Math.PI / 2), deck.x, deck.top, deck.z);
+    await wait(500);
+    await page.keyboard.press('KeyE');
+    const grab = await until((s) => s.ladder === deck.id, 15000);
+    assert.equal(grab.ladder, deck.id, `E ne fait pas reprendre l'échelle : ${JSON.stringify(grab)}`);
+    await page.keyboard.down('KeyS');
+    const down = await until((s) => s.ladder === null && s.y < 0.6, 90000);
+    await page.keyboard.up('KeyS');
+    console.log('pied', JSON.stringify(down));
+    assert.ok(down.ladder === null && down.y < 0.6, `descente incomplète : ${JSON.stringify(down)}`);
+
+    // 3) keyboard on a plain column ladder: W climbs, release = hold on, jump lets go and Jeff lands
+    const plain = ladders.find((l) => !l.deck);
+    await page.evaluate((x, z) => window.__nordchim.place(x, 0, z, -Math.PI / 2), plain.x + 0.5, plain.z);
+    await wait(200);
+    await page.keyboard.down('KeyW');
+    await until((s) => s.y > 3, 40000);
+    await page.keyboard.up('KeyW');
+    await wait(400);
+    const hold = await st();
+    assert.ok(hold.ladder === plain.id && hold.y > 2.5, `Jeff glisse de l'échelle : ${JSON.stringify(hold)}`);
+    await wait(400);
+    const still = await st();
+    assert.ok(Math.abs(still.y - hold.y) < 0.05, 'Jeff bouge sur l\'échelle sans commande');
+    await page.keyboard.press('Space');
+    const land = await until((s) => s.ladder === null && s.grounded && s.y < 0.6, 30000);
+    console.log('lâcher', JSON.stringify(land));
+    assert.ok(land.ladder === null && land.y < 0.6, `le saut ne fait pas lâcher l'échelle : ${JSON.stringify(land)}`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('fuites et vapeurs coupées dans les bâtiments, normales dehors', { timeout: 180000 }, async () => {
+  const browser = await puppeteer.launch({
+    executablePath: chrome, headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl',
+      '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--window-size=640,400', '--autoplay-policy=no-user-gesture-required'],
+  });
+  try {
+    const page = await browser.newPage();
+    await boot(page);
+    await page.evaluate(() => { if (window.__nordchim.muted) window.__nordchim.toggleMute?.(); window.__nordchim.sayLine('l1'); });
+    const probe = async (x, z) => {
+      await page.evaluate((x, z) => window.__nordchim.place(x, 0.2, z, 0), x, z);
+      await wait(900);
+      return page.evaluate(() => ({ indoor: window.__nordchim.indoor, ...window.__nordchim.audio() }));
+    };
+    const out1 = await probe(0, 47);
+    const lec = await probe(-46.5, 15.85);
+    const labo = await probe(-75.1, -57.6);
+    const out2 = await probe(0, 47);
+    console.log('dehors', JSON.stringify(out1), 'LEC', JSON.stringify(lec), 'labo', JSON.stringify(labo), 'retour', JSON.stringify(out2));
+    assert.ok(out1.leakTarget === 1 && !out1.indoor, `fuites coupées dehors : ${JSON.stringify(out1)}`);
+    assert.ok(lec.indoor && lec.leakTarget === 0, `fuites encore actives au LEC : ${JSON.stringify(lec)}`);
+    assert.ok(labo.indoor && labo.leakTarget === 0, `fuites encore actives au labo : ${JSON.stringify(labo)}`);
+    assert.ok(out2.leakTarget === 1, `fuites pas revenues dehors : ${JSON.stringify(out2)}`);
+    if (lec.running) {
+      assert.ok(lec.leak < 0.02 && labo.leak < 0.02, `volume fuite/vapeur intérieur ${lec.leak} / ${labo.leak}`);
+      assert.ok(out1.leak > 0.98 && out2.leak > 0.98, `volume fuite/vapeur dehors ${out1.leak} / ${out2.leak}`);
+    } else {
+      console.log('AudioContext suspendu : seules les consignes de volume sont vérifiées');
+    }
+  } finally {
+    await browser.close();
+  }
+});

@@ -8,6 +8,20 @@ test('the clickable line l4 is on the multiplayer say whitelist', () => {
   assert.ok(SAY_VOICES.includes('l4'));
 });
 
+test('climbing a ladder: heights up to the column head deck are relayed and interpolated', () => {
+  const hub = createHub({ graceMs: 1000 });
+  const created = hub.create('Maxime');
+  const joined = hub.join(created.code, 'Léa');
+  // on the 55 A head-deck ladder: x/z fixed, y rising to 16.3 m
+  const pose = hub.pose(created.code, joined.self.id, { x: 67.08, y: 16.3, z: 0.3, yaw: -1.57, anim: 'walk', present: true });
+  assert.equal(pose.y, 16.3);
+  const buffer = createBuffer();
+  pushSample(buffer, { t: 0, x: 67.08, y: 4, z: 0.3, yaw: -1.57, anim: 'walk' });
+  pushSample(buffer, { t: 0.2, x: 67.08, y: 4.52, z: 0.3, yaw: -1.57, anim: 'walk' });
+  const mid = sampleAt(buffer, 0.1);
+  assert.ok(Math.abs(mid.y - 4.26) < 0.01 && Math.abs(mid.x - 67.08) < 1e-6);
+});
+
 test('interpolation stays between snapshots and takes the short yaw', () => {
   const buffer = createBuffer();
   pushSample(buffer, { t: 1, x: 0, y: 0, z: 0, yaw: 3.1, anim: 'idle' });

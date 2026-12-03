@@ -17,7 +17,7 @@ import {
   SphereGeometry,
 } from 'three';
 import type { AudioBus, VoiceId } from './audio';
-import { VOICES } from './audio';
+import { VOICE_PRELUDE, VOICES } from './audio';
 import { createCharacter, type Character } from './character';
 import { columns55aSouth } from './layout';
 import { addMoustache, enhance, type Extras } from './persona';
@@ -70,7 +70,7 @@ const wallNow = () => (typeof performance !== 'undefined' ? performance.now() : 
 
 function say(ctx: LifeCtx, key: string, id: VoiceId, at: Pt, h: number, text?: string): void {
   const spoken = text ?? VOICES[id].text;
-  const ms = Math.max(2200, spoken.length * 75);
+  const ms = Math.max(2200, spoken.length * 75) + (VOICE_PRELUDE[id] ?? 0) * 1000;
   talkUntil = Math.max(talkUntil, wallNow() + ms / 1000 + 0.25);
   ctx.audio.voice(id, at);
   ctx.bubble(key, spoken, () => ({ x: at.x, y: h, z: at.z }), ms);

@@ -1,6 +1,6 @@
 import puppeteer from 'puppeteer-core';
 const browser = await puppeteer.launch({ executablePath: '/opt/google/chrome/chrome', headless: true, protocolTimeout: 600000,
-  args: ['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader','--window-size=1280,720'] });
+  args: ['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader','--window-size=1280,720','--autoplay-policy=no-user-gesture-required'] });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   const page = await browser.newPage();
@@ -36,8 +36,35 @@ try {
     throw new Error(label + ' : délai dépassé, bulles = ' + JSON.stringify(data));
   };
 
-  // Cowboy in the AMJ office (replaces « T'es viré ! »)
+  // Clips: l1 = Maxime's recorded « Suce mes boules ! », cowboy = spurs + whip before « YIIIHAAAAA ! »
+  const clips = await page.evaluate(async () => {
+    const out = {};
+    for (const id of ['l1', 'cowboy', 'y1']) {
+      const r = await fetch(`/audio/${id}.mp3`);
+      const buf = await r.arrayBuffer();
+      const ac = new OfflineAudioContext(1, 44100, 44100);
+      const dec = await ac.decodeAudioData(buf);
+      let peak = 0;
+      const d = dec.getChannelData(0);
+      for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+      out[id] = { ok: r.ok, dur: +dec.duration.toFixed(3), peak: +peak.toFixed(3) };
+    }
+    return out;
+  });
+  console.log('clips', JSON.stringify(clips));
+  if (!(clips.l1.dur > 1.6 && clips.l1.dur < 2.1)) throw new Error('durée l1 inattendue : ' + JSON.stringify(clips.l1));
+  if (!(clips.cowboy.dur > 0.8 && clips.cowboy.dur < 1.4) || clips.cowboy.peak > 0.99) throw new Error('bruitage cowboy incorrect : ' + JSON.stringify(clips.cowboy));
+  // unlock the audio context (line button path) and let the clips load
+  await page.evaluate(() => window.__nordchim.sayLine('l1'));
+  await wait(3000);
+
+  // Cowboy in the AMJ office (replaces « T'es viré ! »), spurs + whip just before his yell
+  const before = await page.evaluate(() => window.__nordchim.audio());
   const amj = await waitBubble([-30.5, 0, 9.6, 0], 'YIIIHAAAAA', 'amj');
+  const after = await page.evaluate(() => window.__nordchim.audio());
+  console.log('bruitage cowboy', JSON.stringify({ before, after }));
+  if (!(after.cowboyAsked > before.cowboyAsked)) throw new Error('pas de bruitage cowboy demandé avant YIIIHAAAAA');
+  if (after.running && !(after.cowboyPlayed > before.cowboyPlayed)) throw new Error('bruitage cowboy non joué (contexte audio actif)');
   if (!amj.text.some((t) => /YIIIHAAAAA/i.test(t || ''))) {
     throw new Error('le cowboy AMJ n\'a pas crié « YIIIHAAAAA ! » : ' + JSON.stringify(amj));
   }
@@ -95,11 +122,32 @@ try {
     throw new Error('la phrase l4 n\'est pas apparue en bulle : ' + JSON.stringify(line));
   }
 
-  // Opérateur à côté du ronfleur : « Christophe, c'est l'heure de la tension ! »
-  const tension = await waitBubble([-21.0, 0, 30.5, Math.PI], "Christophe, c'est l'heure de la tension", 'tension');
+  // Opérateur de l'autre côté du LEC (table ouest, arc d'écrans nord) : « Christophe, c'est l'heure de la tension ! »
+  const tension = await waitBubble([-46.0, 0, 21.0, Math.PI / 2], "Christophe, c'est l'heure de la tension", 'tension');
   if (!tension.text.some((t) => /Christophe, c'est l'heure de la tension/i.test(t || ''))) {
     throw new Error('l\'opérateur n\'a pas appelé Christophe : ' + JSON.stringify(tension));
   }
+  const tAt = (await page.evaluate(() => window.__nordchim.life())).tension;
+  console.log('opérateur tension', JSON.stringify(tAt));
+  if (!(tAt.x < -33.5 && Math.hypot(tAt.x + 25.44, tAt.z - 26.85) > 10)) throw new Error('opérateur tension pas de l\'autre côté du LEC : ' + JSON.stringify(tAt));
+
+  // Vestiaires : le TikTokeur roux (phrases d'influenceur en cycle)
+  const vis = await page.evaluate(() => window.__nordchim.visits());
+  console.log('pnj visites', JSON.stringify({ tiktoker: vis.tiktoker, burger: vis.burger, coke: vis.coke }));
+  if (!vis.tiktoker || !vis.burger) throw new Error('TikTokeur ou mangeur de burger absent');
+  const tk = vis.tiktoker;
+  const tk1 = await waitBubble([tk.x + 1.3, 0, tk.z + 1.5, Math.PI], 'Salut les copains|Likez|je la refais', 'tiktok-1', 60000);
+  const tk2 = await waitBubble([tk.x + 1.3, 0, tk.z + 1.5, Math.PI], tk1.text.some((t) => /Salut les copains/.test(t)) ? 'Likez' : 'Salut les copains|Likez', 'tiktok-2', 180000);
+  if (!tk2.hit) throw new Error('le TikTokeur ne change pas de phrase');
+  // Restaurette : il a oublié le steak dans son burger
+  const bg = vis.burger;
+  const b1 = await waitBubble([bg.x - 1.4, 0, bg.z - 0.82, Math.PI / 2], 'bizarre ce burger|oublié le steak', 'burger-1', 60000);
+  const b2 = await waitBubble([bg.x - 1.4, 0, bg.z - 0.82, Math.PI / 2], b1.text.some((t) => /bizarre/.test(t)) ? 'oublié le steak' : 'bizarre ce burger', 'burger-2', 180000);
+  if (!b2.hit) throw new Error('le mangeur de burger ne dit pas sa deuxième phrase');
+  // Restaurette : devant le distributeur, il boit un Coca alors qu'il voulait de l'eau
+  if (!vis.coke || Math.hypot(vis.coke.x - vis.burger.x, vis.coke.z - vis.burger.z) < 1) throw new Error('buveur de Coca absent ou confondu : ' + JSON.stringify(vis.coke));
+  const ck = vis.coke;
+  await waitBubble([ck.x - 1.2, 0, ck.z - 0.6, 0], "j'avais demandé une bouteille d'eau", 'coca', 60000);
 
   // Reine de la queue : elle se déplace, ne reste pas coincée, et crie sa réplique
   const q0 = await page.evaluate(() => window.__nordchim.life().queen);
@@ -115,7 +163,7 @@ try {
   if (moved < 0.8) throw new Error('la reine de la queue ne s\'est pas déplacée (' + moved.toFixed(2) + ' m) : ' + JSON.stringify({ q0, q1 }));
   if (q1.blocked) throw new Error('la reine de la queue est bloquée dans un mur : ' + JSON.stringify(q1));
 
-  const queen = await waitBubble([q1.x + 1.6, 0, q1.z + 1.6, Math.PI], 'Bonjooouuur|reine de la queue', 'queen', 45000);
+  const queen = await waitBubble([q1.x + 1.6, 0, q1.z + 1.6, Math.PI], 'Bonjooouuur|reine de la queue', 'queen', 150000);
   if (!queen.text.some((t) => /Bonjooouuur|reine de la queue/i.test(t || ''))) {
     throw new Error('la reine de la queue n\'a pas parlé : ' + JSON.stringify(queen));
   }
