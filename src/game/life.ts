@@ -37,7 +37,7 @@ export type LifeSpots = {
   sleeper: Pt;
   operators: Pt[];
   /** People who answer with a short line when approached: LEC bosses, lab technicians, canteen lady. */
-  talkers: Array<Pt & { voices: VoiceId[]; r: number; h: number; turn?: (px: number, pz: number) => void }>;
+  talkers: Array<Pt & { voices: VoiceId[]; r: number; h: number; turn?: (px: number, pz: number) => void; gap?: number; follow?: number }>;
 };
 
 export type LifeCtx = {
@@ -79,6 +79,7 @@ function say(ctx: LifeCtx, key: string, id: VoiceId, at: Pt, h: number, text?: s
 export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
   const object = new Group();
   const talkN: number[] = [];
+  const talkFollowUntil: number[] = [];
   const cool: Record<string, number> = {};
   const ready = (name: string, now: number, gap: number): boolean => {
     if (wallNow() < talkUntil) return false;
@@ -393,9 +394,17 @@ export function createLife(spots: LifeSpots, ctx: LifeCtx): Life {
       spots.talkers.forEach((who, ti) => {
         const near = dist(who, p.x, p.z) < who.r;
         if (near) who.turn?.(p.x, p.z);
-        if (near && !p.briefing && ready('talk' + ti, clock, 9)) {
+        if (near && !p.briefing && wallNow() >= (talkFollowUntil[ti] ?? 0) && ready('talk' + ti, clock, who.gap ?? 9)) {
           const id = who.voices[(talkN[ti] = (talkN[ti] ?? 0) + 1) % who.voices.length];
-          window.setTimeout(() => say(ctx, 'talk' + ti, id, who, who.h), 350);
+          const follow = who.follow ?? 0;
+          window.setTimeout(() => {
+            say(ctx, 'talk' + ti, id, who, who.h);
+            if (follow > 0) {
+              const spoken = VOICES[id].text;
+              const sec = (Math.max(2200, spoken.length * 75) + (VOICE_PRELUDE[id] ?? 0) * 1000) / 1000;
+              talkFollowUntil[ti] = wallNow() + sec + follow;
+            }
+          }, 350);
         }
       });
       // cat

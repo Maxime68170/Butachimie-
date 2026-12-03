@@ -121,7 +121,7 @@ export type VisitsCtx = {
 };
 
 /** A person in one of the buildings: reacts with a short line when the player comes close. */
-export type VisitNpc = { x: number; z: number; voices: VoiceId[]; r: number; h: number; turn: (px: number, pz: number) => void };
+export type VisitNpc = { x: number; z: number; voices: VoiceId[]; r: number; h: number; turn: (px: number, pz: number) => void; gap?: number; follow?: number };
 
 export type Visits = {
   object: Group;
@@ -619,8 +619,8 @@ export function createVisits(worldCol: Collision, ctx: VisitsCtx): Visits {
     });
     const [wx, wz] = tr.p(x, z);
     npcs.push({
-      // talker loop starts at index 1: bg1 first, then bg2
-      x: wx, z: wz, voices: ['bg2', 'bg1'], r: 3.4, h: 1.35,
+      // talker loop starts at index 1: bg1 first, then bg2 ~3 s after the first line ends
+      x: wx, z: wz, voices: ['bg2', 'bg1'], r: 3.4, h: 1.35, gap: 0.5, follow: 3,
       // seated and busy eating: he does not swivel toward the player
       turn: () => undefined,
     });
