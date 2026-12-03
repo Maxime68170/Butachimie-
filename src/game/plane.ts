@@ -23,7 +23,7 @@ import type { Collision, VehicleBox } from './collision';
 import { FENCE } from './layout';
 import { PLANE_HOME, PLANE_Y_MAX, RUNWAY } from '../../shared/plane.mjs';
 
-export type PlaneInput = { throttle: number; steer: number };
+export type PlaneInput = { throttle: number; steer: number; pitch: number; brake: number; keyGas?: number };
 
 export type PlanePose = {
   x: number;
@@ -57,8 +57,10 @@ export type Airfield = {
 };
 
 const MOUNT_R = 4.2;
-const MAX_TAXI = 22;
-const ROTATE_AT = 15;
+const MAX_TAXI = 24;
+const ROTATE_AT = 13;
+const ACCEL = 12;
+const RUNWAY_CX = (RUNWAY.minX + RUNWAY.maxX) / 2;
 const CRUISE = 34;
 const MIN_FLY = 11;
 const CEIL = 78;
@@ -85,6 +87,14 @@ function add(
   mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
+}
+
+function wrapPi(a: number): number {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+function runwayHeading(yaw: number): number {
+  return Math.abs(wrapPi(yaw)) < Math.PI / 2 ? 0 : Math.PI;
 }
 
 function onRunway(x: number, z: number, pad = 2): boolean {
@@ -330,6 +340,7 @@ export function createAirfield(_world: Collision): Airfield {
   };
   let riding = false;
   let remotePilot: string | null = null;
+  let appliedPower = 0;
   let sockT = 0;
 
   function place(): void {
@@ -341,6 +352,7 @@ export function createAirfield(_world: Collision): Airfield {
   }
 
   function snapHome(): void {
+    appliedPower = 0;
     st.x = PLANE_HOME.x;
     st.y = 0;
     st.z = PLANE_HOME.z;
@@ -403,37 +415,49 @@ export function createAirfield(_world: Collision): Airfield {
       const h = dt / slices;
       let crash = false;
       for (let n = 0; n < slices; n++) {
-        const throttle = Math.max(-1, Math.min(1, input.throttle));
         const stick = Math.max(-1, Math.min(1, input.steer));
+        const pitchIn = Math.max(-1, Math.min(1, input.pitch));
+        const brake = Math.max(0, Math.min(1, input.brake));
+        const want = Math.max(0, Math.min(1, input.throttle + (st.flying ? 0 : (input.keyGas ?? 0))));
+        if (want >= appliedPower) appliedPower = Math.min(want, appliedPower + 5 * h);
+        else appliedPower = Math.max(want, appliedPower - 1.6 * h);
+        const power = appliedPower;
         if (!st.flying) {
-          const braking = throttle < -0.05 && st.speed > 0.4;
-          if (braking) st.speed = Math.max(0, st.speed - 16 * h);
-          else if (Math.abs(throttle) < 0.05) {
-            const drag = 5 * h;
+          const slowing = brake > 0.08 || (power < 0.08 && pitchIn < -0.25);
+          if (slowing) st.speed = Math.max(0, st.speed - (14 + 18 * Math.max(brake, pitchIn < 0 ? -pitchIn : 0)) * h);
+          else if (power < 0.05) {
+            const drag = 8 * h;
             st.speed = Math.abs(st.speed) <= drag ? 0 : st.speed - Math.sign(st.speed) * drag;
           } else {
-            const target = throttle > 0 ? throttle * MAX_TAXI : throttle * 6;
-            st.speed += Math.sign(target - st.speed) * Math.min(Math.abs(target - st.speed), 9 * h);
+            const target = power * MAX_TAXI;
+            st.speed += Math.sign(target - st.speed) * Math.min(Math.abs(target - st.speed), ACCEL * h);
           }
           const steer = -stick * 0.7 / (1 + Math.abs(st.speed) * 0.08);
           st.yaw += steer * st.speed * h;
+          if (onRunway(st.x, st.z, 3) && Math.abs(stick) < 0.22) {
+            const aim = runwayHeading(st.yaw);
+            st.yaw += wrapPi(aim - st.yaw) * Math.min(1, 2.2 * h);
+            st.x += (RUNWAY_CX - st.x) * Math.min(1, 1.4 * h);
+          }
           st.x += Math.sin(st.yaw) * st.speed * h;
           st.z += Math.cos(st.yaw) * st.speed * h;
           st.y = 0;
           st.pitch *= 0.8;
           st.roll *= 0.8;
-          if (st.speed > ROTATE_AT && throttle > 0.25) {
+          const rotate = st.speed >= ROTATE_AT;
+          const pullUp = pitchIn > 0.2;
+          if (rotate && (power > 0.3 || (pullUp && power > 0.12))) {
             st.flying = true;
-            st.y = 0.4;
-            st.pitch = 0.12;
+            st.y = 0.55;
+            st.pitch = pullUp ? Math.max(0.18, pitchIn * 0.4) : 0.2;
           }
         } else {
-          const wantPitch = throttle * 0.55;
+          const wantPitch = pitchIn * 0.62;
           const wantRoll = -stick * 0.7;
           st.pitch += (wantPitch - st.pitch) * Math.min(1, 2.4 * h);
           st.roll += (wantRoll - st.roll) * Math.min(1, 3 * h);
           st.yaw += -st.roll * 0.9 * h * (0.6 + Math.min(1, st.speed / CRUISE));
-          const target = CRUISE * (0.72 + Math.max(0, -st.pitch) * 0.45);
+          const target = CRUISE * (0.62 + 0.36 * power + Math.max(0, -st.pitch) * 0.25);
           st.speed += (target - st.speed) * Math.min(1, 0.55 * h);
           if (st.speed < MIN_FLY) st.speed += (MIN_FLY - st.speed) * 0.4 * h;
           // non-punitive stall: sink, keep control

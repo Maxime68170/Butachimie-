@@ -53,7 +53,7 @@ function formatMission(seconds: number): string {
 }
 
 const ZERO_INPUT: FrameInput = {
-  moveX: 0, moveY: 0, mag: 0, run: false, jump: false, act: false, lookX: 0, lookY: 0, lookHeld: false, lookPad: false,
+  moveX: 0, moveY: 0, mag: 0, run: false, jump: false, act: false, lookX: 0, lookY: 0, lookHeld: false, lookPad: false, gas: 0, brake: 0, keyGas: 0,
 };
 
 /** Pause after the last on-foot look input before the camera eases back behind Jeff. */
@@ -636,6 +636,7 @@ export class Game {
     if (this.air.riding()) this.exitPlane(true);
     this.air.reset();
     this.audio.setPropeller(0, false);
+    this.hud.setPilot(false);
     this.multiSpawn();
     this.syncBody();
   }
@@ -646,6 +647,7 @@ export class Game {
     if (this.air.riding()) this.exitPlane(true);
     this.air.reset();
     this.audio.setPropeller(0, false);
+    this.hud.setPilot(false);
     if (this.localCar >= 0) this.exitCar(true);
     this.hud.setUse(null);
     this.hud.setHorn(false);
@@ -713,7 +715,7 @@ export class Game {
 
   private bindPointerLock(): void {
     const canvas = this.renderer.domElement;
-    const ui = '#gate, #hud, #sens, #lines, #tools, #wheel, #looks, #title, #briefing, #done, #fail, #multi, #use, #horn, #act, #jump, #room-badge, button, a, input, textarea, label';
+    const ui = '#gate, #hud, #sens, #lines, #tools, #wheel, #looks, #title, #briefing, #done, #fail, #multi, #use, #horn, #act, #jump, #gas, #brake, #plane-stick, #room-badge, button, a, input, textarea, label';
     const panelOpen = () => {
       const wheel = document.getElementById('wheel');
       const looks = document.getElementById('looks');
@@ -928,7 +930,12 @@ export class Game {
     this.orbitYaw = this.player.yaw + Math.PI;
     this.followYaw = this.orbitYaw;
     this.camYaw = this.orbitYaw;
-    this.hud.toast('Avion : ZQSD pour accélérer et piloter, F pour descendre une fois à l\'arrêt.');
+    this.hud.showHint(
+      this.touchUi
+        ? 'Maintiens GAZ, puis tire le joystick vers le haut'
+        : 'Maintiens Maj ou Espace pour les gaz, ZQSD pour diriger (haut = cabrer).',
+    );
+    window.setTimeout(() => this.hud.hideHint(), 6000);
     this.net.sendPlane(p, true);
   }
 
@@ -1033,10 +1040,17 @@ export class Game {
   }
 
   private carFrame(dt: number, input: FrameInput): void {
+    this.hud.setPilot(this.air.riding());
     if (this.pendingSeat && performance.now() - this.pendingSeat.at > 2500) this.pendingSeat = null;
     if (this.air.riding()) {
       if (!this.briefing && !this.missionOver) {
-        const result = this.air.drive(dt, { throttle: input.moveY, steer: input.moveX }, this.world.collision);
+        const result = this.air.drive(dt, {
+          throttle: input.gas,
+          steer: input.moveX,
+          pitch: input.moveY,
+          brake: input.brake,
+          keyGas: input.keyGas,
+        }, this.world.collision);
         if (result === 'crash') {
           this.audio.sfx('bump');
           this.shake = Math.max(this.shake, 0.35);

@@ -30,6 +30,8 @@ export type Hud = {
   setHorn: (on: boolean) => void;
   onHorn: (cb: () => void) => void;
   setTouch: (on: boolean) => void;
+  /** Show plane throttle buttons and hide jump while Jeff is flying (touch only). */
+  setPilot: (on: boolean) => void;
   joystick: HTMLElement;
   knob: HTMLElement;
 };
@@ -70,7 +72,21 @@ export function createHud(): Hud {
   const horn = must<HTMLButtonElement>('horn');
   const joystick = must<HTMLElement>('joystick');
   const knob = must<HTMLElement>('knob');
+  const gas = must<HTMLButtonElement>('gas');
+  const brake = must<HTMLButtonElement>('brake');
+  const planeStick = must<HTMLElement>('plane-stick');
   let toastTimer = 0;
+  let piloting = false;
+
+  function syncPilot(): void {
+    const touch = document.body.classList.contains('touch');
+    document.body.classList.toggle('piloting', piloting);
+    const show = piloting && touch;
+    gas.hidden = !show;
+    brake.hidden = !show;
+    planeStick.hidden = !show;
+    if (touch) must<HTMLElement>('jump').hidden = piloting;
+  }
 
   return {
     map,
@@ -119,6 +135,8 @@ export function createHud(): Hud {
       title.hidden = false;
       hud.hidden = true;
       document.body.classList.remove('playing', 'free');
+      piloting = false;
+      syncPilot();
     },
     begin(touch: boolean) {
       title.hidden = true;
@@ -127,12 +145,22 @@ export function createHud(): Hud {
       joystick.hidden = !touch;
       must<HTMLElement>('jump').hidden = !touch;
       act.hidden = !touch;
+      syncPilot();
     },
     setTouch(on: boolean) {
       document.body.classList.toggle('touch', on);
       joystick.hidden = !on;
       must<HTMLElement>('jump').hidden = !on;
       act.hidden = !on;
+      syncPilot();
+    },
+    setPilot(on: boolean) {
+      piloting = on;
+      if (!on) {
+        gas.classList.remove('held');
+        brake.classList.remove('held');
+      }
+      syncPilot();
     },
     setCount(n, totalN) {
       count.textContent = String(n);

@@ -11,6 +11,12 @@ export type FrameInput = {
   lookHeld: boolean;
   /** Finger is on the on-screen look pad. Pointer lock alone is not this. */
   lookPad: boolean;
+  /** Dedicated throttle: GAZ button, Shift, Space, or right trigger (0..1). */
+  gas: number;
+  /** Dedicated brake: FREIN button (0..1). */
+  brake: number;
+  /** Keyboard forward, used as taxi throttle if no dedicated gas. */
+  keyGas: number;
 };
 
 type Stick = { x: number; y: number; mag: number; active: boolean };
@@ -28,12 +34,15 @@ const KEY_FWD = new Set(['KeyW', 'ArrowUp']);
 const KEY_BACK = new Set(['KeyS', 'ArrowDown']);
 const KEY_LEFT = new Set(['KeyA', 'ArrowLeft']);
 const KEY_RIGHT = new Set(['KeyD', 'ArrowRight']);
-const UI_SEL = '#gate, #done, #fail, #title, #briefing, #hud, #sens, #lines, #tools, #wheel, #looks, #multi, #use, #horn, #act, #jump, #room-badge, button, a, input, textarea, label';
+const UI_SEL = '#gate, #done, #fail, #title, #briefing, #hud, #sens, #lines, #tools, #wheel, #looks, #multi, #use, #horn, #act, #jump, #gas, #brake, #plane-stick, #room-badge, button, a, input, textarea, label';
 
 export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
   let enabled = false;
   const keys = new Set<string>();
   let shift = false;
+  let spaceHeld = false;
+  let gasHeld = false;
+  let brakeHeld = false;
   let jumpEdge = false;
   let actEdge = false;
   let lookX = 0;
@@ -139,9 +148,10 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
       else keys.delete(e.code);
     }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') shift = down;
-    if (down && e.code === 'Space') {
+    if (e.code === 'Space') {
       e.preventDefault();
-      jumpEdge = true;
+      spaceHeld = down;
+      if (down) jumpEdge = true;
     }
     if (down && e.code === 'KeyE') {
       e.preventDefault();
@@ -158,9 +168,36 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
   window.addEventListener('blur', () => {
     keys.clear();
     shift = false;
+    spaceHeld = false;
+    gasHeld = false;
+    brakeHeld = false;
+    document.getElementById('gas')?.classList.remove('held');
+    document.getElementById('brake')?.classList.remove('held');
     pointers.clear();
     hideStick();
   });
+
+  function bindHold(id: string, set: (on: boolean) => void): void {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const on = (e: PointerEvent) => {
+      if (!enabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { el.setPointerCapture(e.pointerId); } catch { /* already released */ }
+      set(true);
+      el.classList.add('held');
+    };
+    const off = () => {
+      set(false);
+      el.classList.remove('held');
+    };
+    el.addEventListener('pointerdown', on);
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+  }
+  bindHold('gas', (on) => { gasHeld = on; });
+  bindHold('brake', (on) => { brakeHeld = on; });
 
   return {
     enable() {
@@ -169,6 +206,11 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
     disable() {
       enabled = false;
       keys.clear();
+      spaceHeld = false;
+      gasHeld = false;
+      brakeHeld = false;
+      document.getElementById('gas')?.classList.remove('held');
+      document.getElementById('brake')?.classList.remove('held');
       pointers.clear();
       hideStick();
     },
@@ -229,6 +271,13 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
       }
       const lookPad = [...pointers.values()].some((p) => p.zone === 'look');
       const lookHeld = Boolean(document.pointerLockElement) || lookPad;
+      let gas = 0;
+      if (gasHeld || spaceHeld || shift) gas = 1;
+      if (gp) {
+        const rt = gp.buttons[7];
+        const rv = rt ? (typeof rt.value === 'number' ? rt.value : (rt.pressed ? 1 : 0)) : 0;
+        if (rv > 0.12) gas = Math.max(gas, Math.min(1, rv));
+      }
       const frame: FrameInput = {
         moveX: mx,
         moveY: my,
@@ -240,6 +289,9 @@ export function createInput(joystick: HTMLElement, knob: HTMLElement): Input {
         lookY,
         lookHeld,
         lookPad,
+        gas,
+        brake: brakeHeld ? 1 : 0,
+        keyGas: keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0,
       };
       jumpEdge = false;
       actEdge = false;

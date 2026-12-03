@@ -166,7 +166,7 @@ html.gate-ok #gate {
 
 
 #ui { pointer-events: none; z-index: 5; }
-#title, #hud button, #jump, #act, #joystick, #briefing button, #sens, #multi, #multi input, #multi button, #room-badge { pointer-events: auto; }
+#title, #hud button, #jump, #act, #gas, #brake, #joystick, #briefing button, #sens, #multi, #multi input, #multi button, #room-badge { pointer-events: auto; }
 
 #title {
   position: absolute;
@@ -341,7 +341,7 @@ body.free #room-badge { top: calc(12px + env(safe-area-inset-top)); }
   border: 1px solid rgba(255, 255, 255, 0.55);
   margin-top: 8px;
 }
-#mode-mission:active, #mode-free:active, #replay:active, #jump:active { transform: scale(0.98); }
+#mode-mission:active, #mode-free:active, #replay:active, #jump:active, #gas:active, #brake:active, #gas.held, #brake.held { transform: scale(0.96); }
 body.free #counter, body.free #timer { display: none; }
 .hint-keys, .hint-touch {
   margin: 12px 0 0;
@@ -665,6 +665,65 @@ body.touch .hint-keys { display: none; }
 @media (max-height: 430px) {
   #joystick { width: 100px; height: 100px; }
   #jump { width: 68px; height: 68px; }
+}
+
+#gas, #brake {
+  position: fixed;
+  border: 0;
+  border-radius: 50%;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  z-index: 7;
+  pointer-events: auto;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  user-select: none;
+  -webkit-user-select: none;
+}
+#gas {
+  right: calc(18px + env(safe-area-inset-right));
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  width: 108px;
+  height: 108px;
+  background: #faca30;
+  color: #1a1408;
+  font: 800 28px/1 "Barlow Condensed", "Arial Narrow", sans-serif;
+}
+#gas.held { background: #ffe27a; box-shadow: 0 0 0 5px rgba(250, 202, 48, 0.55), 0 4px 16px rgba(0, 0, 0, 0.45); }
+#brake {
+  right: calc(136px + env(safe-area-inset-right));
+  bottom: calc(36px + env(safe-area-inset-bottom));
+  width: 76px;
+  height: 76px;
+  background: #c62828;
+  color: #fff;
+  font: 800 16px/1 "Barlow Condensed", "Arial Narrow", sans-serif;
+}
+#brake.held { background: #e53935; }
+#plane-stick {
+  position: fixed;
+  left: calc(20px + env(safe-area-inset-left));
+  bottom: calc(156px + env(safe-area-inset-bottom));
+  margin: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(8, 12, 20, 0.62);
+  color: #f4f1ea;
+  font: 600 12px/1.2 "Barlow", "Segoe UI", sans-serif;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  z-index: 6;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+#gas[hidden], #brake[hidden], #plane-stick[hidden] { display: none; }
+body:not(.playing) #gas, body:not(.playing) #brake, body:not(.playing) #plane-stick { display: none; }
+body.piloting.touch #jump { display: none; }
+@media (max-height: 430px) {
+  #gas { width: 88px; height: 88px; font-size: 24px; bottom: calc(22px + env(safe-area-inset-bottom)); }
+  #brake { width: 62px; height: 62px; font-size: 13px; right: calc(118px + env(safe-area-inset-right)); }
+  #plane-stick { bottom: calc(132px + env(safe-area-inset-bottom)); font-size: 11px; }
 }
 
 #done {
